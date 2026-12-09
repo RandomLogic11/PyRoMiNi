@@ -1,0 +1,26 @@
+# Template for config.yaml - Copy this to config.yaml and adjust non-sensitive settings.
+
+database:
+  db_path: "data/ishmael.db"
+
+discord:
+  enabled: true
+  command_prefix: "!"
+
+app:
+  name: "Ishmael"
+  version: "0.1.0"
+  env: "development"  # Options: development, staging, production
+
+logging:
+  level: "INFO"       # Options: DEBUG, INFO, WARNING, ERROR, CRITICAL
+  log_dir: "logs"
+  filename: "app.log"
+  max_bytes: 5242880  # 5 MB
+  backup_count: 5
+
+http:
+  base_url: "https://httpbin.org"  # Base URL of target guild website
+  timeout_seconds: 10              # Default HTTP request timeout
+  user_agent: "IshmaelGuildBot/0.1.0"
+

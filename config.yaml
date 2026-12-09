@@ -1,0 +1,38 @@
+# Guild Management System (PyRo) - Application Configuration
+# Note: Sensitive secrets must go into .env, NOT here.
+
+app:
+  name: "PyRo"
+  version: "0.2.0"
+  env: "development"
+
+logging:
+  level: "INFO"
+  log_dir: "logs"
+  filename: "app.log"
+  max_bytes: 5242880  # 5 MB per file
+  backup_count: 5     # Keep up to 5 rotated backup files
+
+http:
+  base_url: "https://demonicscans.org"  # Target guild site base URL
+  timeout_seconds: 10                   # Default HTTP request timeout
+  user_agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+
+database:
+  db_path: "data/pyro.db"
+
+discord:
+  enabled: true
+  command_prefix: "/"
+  guild_id: "1424021185724813313"
+  linking_channel_id: "1425795941394415666"       # #player-id
+  applications_channel_id: "1580124833130352720"  # Applications & unlinked report channel
+  radar_channel_id: "1580124833130352720"         # Boss Radar embed channel
+  strike_channel_id: "1580124833130352720"        # Strike cap reports channel
+  dungeon_channel_id: "1580124833130352720"       # Dungeon open & FFA announcements
+  guild_chat_channel_id: "1580124833130352720"    # Live in-game guild chat feed
+  harbor_channel_id: ""
+  spirit_realm_channel_id: ""
+  enable_members_intent: true                     # Enabled for member lookup & linking
+  officer_role_id: "1425832927018750023"          # Pyromaniacs
+  colosseum_channel_id: ""
