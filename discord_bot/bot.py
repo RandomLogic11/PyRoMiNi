@@ -690,9 +690,22 @@ def run_bot(config: Config, logger: logging.Logger) -> None:
         logger.error("Cannot start Discord bot: DISCORD_BOT_TOKEN is missing.")
         return
 
-    bot = create_bot(
-        config,
-        logger,
-        enable_members_intent=getattr(config.discord, "enable_members_intent", True),
-    )
-    bot.run(config.discord.token, log_handler=None)
+    while True:
+        bot = create_bot(
+            config,
+            logger,
+            enable_members_intent=getattr(config.discord, "enable_members_intent", True),
+        )
+        try:
+            bot.run(config.discord.token, log_handler=None)
+            break
+        except KeyboardInterrupt:
+            logger.info("PyRo stopped by KeyboardInterrupt.")
+            break
+        except discord.LoginFailure as exc:
+            logger.error("Invalid Discord token — stopping: %s", exc)
+            break
+        except Exception as exc:
+            logger.error("Discord bot disconnected unexpectedly (%s); restarting in 10s...", exc)
+            import time as _time
+            _time.sleep(10)

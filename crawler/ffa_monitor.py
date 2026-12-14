@@ -57,7 +57,7 @@ def get_nd_ffa_status(session: GuildSession, instance_id: str, logger: Optional[
     enter_url = f"https://demonicscans.org/guild_dungeon_enter.php?id={instance_id}"
     meta = DUNGEON_METADATA.get("ND", {})
     image_url = meta.get("image_url", "https://demonicscans.org/images/guild_dungeons/1.png")
-    role_id = meta.get("role_id", "1458925143001927760")
+    role_id = meta.get("role_id", "1426021708866912419")
 
     targets: List[LocationTarget] = []
     boss_target: Optional[LocationTarget] = None
@@ -141,7 +141,7 @@ def get_hd_minis_ffa_status(session: GuildSession, instance_id: str, logger: Opt
     enter_url = f"https://demonicscans.org/guild_dungeon_enter.php?id={instance_id}"
     meta = DUNGEON_METADATA.get("HD", {})
     image_url = meta.get("image_url", "https://demonicscans.org/images/guild_dungeons/2.png")
-    role_id = meta.get("role_id", "1458925352868122826")
+    role_id = meta.get("role_id", "1426021708866912419")
 
     targets: List[LocationTarget] = []
     boss_target: Optional[LocationTarget] = None
@@ -256,7 +256,7 @@ def get_cd_pve_ffa_status(session: GuildSession, instance_id: str, logger: Optio
     enter_url = f"https://demonicscans.org/guild_dungeon_cube.php?instance_id={instance_id}"
     meta = DUNGEON_METADATA.get("CD", {})
     image_url = meta.get("image_url", "https://demonicscans.org/images/guild_dungeons/3.png")
-    role_id = meta.get("role_id", "1457415829938245763")
+    role_id = meta.get("role_id", "1426021708866912419")
 
     node_names = {
         11: "Node 11 (Gate Prism)",
@@ -1064,4 +1064,34 @@ def run_cd_boss_spawn_30m_monitor_job(bot_ref: Any, db_path: str, logger: loggin
                 set_ffa_flag(db_path, "cd_boss_spawn_announced")
     except Exception as err:
         logger.error("❌ Error in run_cd_boss_spawn_30m_monitor_job: %s", err)
+
+
+def run_boss_spawn_10m_monitor_job(bot_ref: Any, db_path: str, logger: logging.Logger) -> None:
+    """10-minute monitor checking for HDB and CDB spawns and pinging role 1426021708866912419."""
+    try:
+        cfg = load_config()
+        with GuildSession(cfg, logger) as s:
+            active_ids = get_active_dungeon_instance_ids(s, logger)
+
+            hd_id = active_ids.get("HD")
+            if hd_id and not is_ffa_flag_set(db_path, "hd_boss_spawn_announced"):
+                hd_status = get_hd_minis_ffa_status(s, hd_id, logger)
+                if hd_status.is_cleared and not hd_status.boss_cleared:
+                    logger.info("🔥 HD Minis cleared! Announcing HDB spawn...")
+                    delete_previous_ffa_msg(bot_ref, db_path, "mob", "HD", logger)
+                    ping, embed, view = build_boss_spawned_embed(hd_status)
+                    _dispatch_embed(bot_ref, ping, embed, view, logger)
+                    set_ffa_flag(db_path, "hd_boss_spawn_announced")
+
+            cd_id = active_ids.get("CD")
+            if cd_id and not is_ffa_flag_set(db_path, "cd_boss_spawn_announced"):
+                cd_status = get_cd_boss_ffa_status(s, cd_id, logger)
+                if cd_status.boss_spawned and not cd_status.boss_cleared:
+                    logger.info("🔥 CD Node 14 unlocked! Announcing CDB spawn...")
+                    delete_previous_ffa_msg(bot_ref, db_path, "mob", "CD", logger)
+                    ping, embed, view = build_boss_spawned_embed(cd_status)
+                    _dispatch_embed(bot_ref, ping, embed, view, logger)
+                    set_ffa_flag(db_path, "cd_boss_spawn_announced")
+    except Exception as err:
+        logger.error("❌ Error in run_boss_spawn_10m_monitor_job: %s", err)
 

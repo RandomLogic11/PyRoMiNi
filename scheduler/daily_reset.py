@@ -668,6 +668,16 @@ def start_daily_scheduler(db_path: str, logger: logging.Logger) -> BackgroundSch
             replace_existing=True,
         )
 
+    # 3. Every 10 minutes: Check for HDB & CDB spawns
+    from crawler.ffa_monitor import run_boss_spawn_10m_monitor_job
+    _scheduler.add_job(
+        func=lambda: run_boss_spawn_10m_monitor_job(_bot_ref, db_path, logger),
+        trigger=IntervalTrigger(minutes=10),
+        id="havoc_boss_spawn_10m_monitor",
+        name="HDB & CDB Spawn Monitor (Every 10m)",
+        replace_existing=True,
+    )
+
     _scheduler.start()
     logger.info("⏰ HAVOC IST Scheduler started! (Daily Reset + Weekly Dungeon FFA & Pre-FFA Strike Checks active)")
     return _scheduler
