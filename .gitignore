@@ -226,6 +226,7 @@ conversation_export.md
 ishmael.db
 database/*.db
 data/*.db
+!data/pyro.db
 data/*.lock
 3200000000
 *.zip

@@ -23,7 +23,7 @@ from database import (
     update_application_status,
     verify_and_link_player,
 )
-from database.repository import _find_player_in_db
+from database.repository import _find_player_in_db, unlink_player_record
 
 PID_URL_RE = re.compile(r"(?:pid|id)=(\d+)", re.IGNORECASE)
 
@@ -536,6 +536,75 @@ def create_bot(
             )
             fail_emb.set_footer(text="HAVOC • PyRo")
             await interaction.response.send_message(embed=fail_emb, ephemeral=True)
+
+    # -------------------------------------------------------------
+    # /unlink — Officer/Admin Ephemeral Embed Output
+    # -------------------------------------------------------------
+    @bot.tree.command(name="unlink", description="Unlink a Discord account from an in-game HAVOC character (Admin/Officer)")
+    @app_commands.describe(
+        target="Optional: In-game Player ID (PID), profile link, or Character Name",
+        user="Optional: Discord user to unlink",
+    )
+    async def unlink_cmd(
+        interaction: discord.Interaction,
+        target: Optional[str] = None,
+        user: Optional[discord.Member] = None,
+    ) -> None:
+        if not _has_officer_access(interaction.user, config):
+            deny_emb = discord.Embed(
+                title="⛔ Access Denied",
+                description="Only Officers and Admins can unlink players.",
+                color=discord.Color.red(),
+            )
+            deny_emb.set_footer(text="HAVOC • PyRo")
+            await interaction.response.send_message(embed=deny_emb, ephemeral=True)
+            return
+
+        if not target and not user:
+            err_emb = discord.Embed(
+                title="⚠️ Missing Target",
+                description="Please provide either `target` (PID, profile link, or IGN) or `user` (Discord member).",
+                color=discord.Color.orange(),
+            )
+            err_emb.set_footer(text="HAVOC • PyRo")
+            await interaction.response.send_message(embed=err_emb, ephemeral=True)
+            return
+
+        if target:
+            raw_input = target.strip()
+            pid_match = PID_URL_RE.search(raw_input)
+            clean_target = pid_match.group(1) if pid_match else raw_input
+        else:
+            clean_target = str(user.id)  # type: ignore[union-attr]
+
+        with get_db_connection(config.database.db_path) as conn:
+            success, p_info = unlink_player_record(conn, clean_target)
+
+        if not success or not p_info:
+            not_found = discord.Embed(
+                title="❌ Player Not Found",
+                description=f"Could not find a linked record matching **`{clean_target}`**.",
+                color=discord.Color.red(),
+            )
+            not_found.set_footer(text="HAVOC • PyRo")
+            await interaction.response.send_message(embed=not_found, ephemeral=True)
+            return
+
+        prev_did = str(p_info.get("discord_id") or "").strip()
+        prev_str = f"<@{prev_did}>" if prev_did.isdigit() else (f"`{prev_did}`" if prev_did else "*None*")
+        pid_val = p_info.get("pid") or "N/A"
+        ign_val = p_info.get("player_name") or "Unknown"
+
+        ok_emb = discord.Embed(
+            title="🔓 Account Unlinked",
+            description=(
+                f"Unlinked [**{ign_val}**](https://demonicscans.org/player.php?pid={pid_val}) "
+                f"(PID `#{pid_val}`) from {prev_str}."
+            ),
+            color=0xDC2626,
+        )
+        ok_emb.set_footer(text="HAVOC • PyRo")
+        await interaction.response.send_message(embed=ok_emb, ephemeral=True)
 
     # -------------------------------------------------------------
     # /applications — Embed Output (Admin/Officer)
