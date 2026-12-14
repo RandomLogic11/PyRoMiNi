@@ -144,12 +144,12 @@ def get_upcoming_wave_milestones(now_ts: Optional[int] = None) -> List[int]:
     return upcoming
 
 
-async def build_boss_radar_embed(
+async def build_boss_radar_embeds(
     config: Config,
     logger: logging.Logger,
     session: Optional[GuildSession] = None,
-) -> Tuple[discord.Embed, List[int], bool, Dict[str, Dict[str, Any]]]:
-    """Builds the structured World Boss Radar embed showing active bosses, relative timers, and battle portals."""
+) -> Tuple[List[discord.Embed], List[int], bool, Dict[str, Dict[str, Any]]]:
+    """Builds the 2 structured World Boss Radar embeds (Wave 3 Bosses & Olympus Bosses)."""
     owns_session = session is None
     if session is None:
         session = GuildSession(config=config, logger=logger)
@@ -230,28 +230,37 @@ async def build_boss_radar_embed(
         if unique_mids:
             await asyncio.gather(*(get_battle_die_ts(m_id) for m_id in unique_mids))
 
-        embed = discord.Embed(
-            title="🔥 Veyra World Boss Spawn & Death Radar",
-            description="Live spawn windows, dynamic death timers, and direct battle portals across all Veyra gates.",
+        wave3_embed = discord.Embed(
+            title="🏰 Veyra Boss Radar • Wave 3 Bosses",
+            description="Live spawn windows, dynamic death timers, and direct battle portals for Gate 3 Wave 8.",
+            color=0xDC2626,
+        )
+        olympus_embed = discord.Embed(
+            title="⚡ Veyra Boss Radar • Olympus Bosses",
+            description="Live spawn windows, dynamic death timers, and direct battle portals for Old Poseidon & Olympus Waves.",
             color=0xDC2626,
         )
 
+        wave3_up = False
+        olympus_up = False
         has_any_up = False
         upcoming_ts: List[int] = []
 
         for sec in RADAR_CATEGORIES:
+            target_embed = wave3_embed if sec["gate"] == 3 else olympus_embed
             html = wave_cache.get((sec["gate"], sec["wave"]), "")
             if not html:
                 lines = [f"⚪ **{b['short']}** is DOWN" for b in sec["bosses"]]
-                embed.add_field(name=sec["name"], value="\n".join(lines), inline=False)
+                target_embed.add_field(name=sec["name"], value="\n".join(lines), inline=False)
                 continue
 
             soup = soup_cache.get((sec["gate"], sec["wave"])) or BeautifulSoup(html, "html.parser")
             if not soup.select(".auto-summon-card") and not soup.select(".monster-card, [data-monster-id]"):
                 lines = [f"⚪ **{b['short']}** Status Unavailable (Retrying)" for b in sec["bosses"]]
-                embed.add_field(name=sec["name"], value="\n".join(lines), inline=False)
+                target_embed.add_field(name=sec["name"], value="\n".join(lines), inline=False)
                 continue
 
+            sec_has_up = False
             lines = []
             for b in sec["bosses"]:
                 matched_card = None
@@ -385,16 +394,33 @@ async def build_boss_radar_embed(
                         }
                     lines.append(f"⚪ **{first_name}** is DOWN")
 
-            embed.add_field(name=sec["name"], value="\n".join(lines), inline=False)
+            target_embed.add_field(name=sec["name"], value="\n".join(lines), inline=False)
+            if any(line.startswith("🔴") for line in lines):
+                if sec["gate"] == 3:
+                    wave3_up = True
+                else:
+                    olympus_up = True
 
-        embed.color = 0xDC2626 if has_any_up else 0x1F2937
-        embed.set_footer(text="HAVOC • Agents of Chaos • All clock times adapt to your device's timezone")
+        wave3_embed.color = 0xDC2626 if wave3_up else 0x1F2937
+        wave3_embed.set_footer(text="HAVOC • Agents of Chaos • All clock times adapt to your device's timezone")
+        olympus_embed.color = 0xDC2626 if olympus_up else 0x1F2937
+        olympus_embed.set_footer(text="HAVOC • Agents of Chaos • All clock times adapt to your device's timezone")
         upcoming_ts.extend(get_upcoming_wave_milestones(now))
 
-        return embed, upcoming_ts, has_any_up, live_bosses
+        return [wave3_embed, olympus_embed], upcoming_ts, has_any_up, live_bosses
     finally:
         if owns_session:
             session.close()
+
+
+async def build_boss_radar_embed(
+    config: Config,
+    logger: logging.Logger,
+    session: Optional[GuildSession] = None,
+) -> Tuple[discord.Embed, List[int], bool, Dict[str, Dict[str, Any]]]:
+    """Compatibility wrapper returning the first Boss Radar embed."""
+    embeds, upcoming_ts, has_any_up, live_bosses = await build_boss_radar_embeds(config, logger, session=session)
+    return embeds[0], upcoming_ts, has_any_up, live_bosses
 
 
 class BossRadarCog(commands.Cog):
@@ -405,7 +431,7 @@ class BossRadarCog(commands.Cog):
         self.config = config
         self.logger = logger
         self._radar_task: Optional[asyncio.Task[Any]] = None
-        self._radar_msg_id: Optional[int] = None
+        self._radar_msg_ids: Dict[str, int] = {}
 
     async def cog_load(self) -> None:
         self._radar_task = asyncio.create_task(self._radar_loop())
@@ -415,7 +441,7 @@ class BossRadarCog(commands.Cog):
             self._radar_task.cancel()
 
     async def refresh_radar_now(self, target_channel_id: Optional[int] = None) -> Optional[discord.Message]:
-        """Builds and posts/updates the Boss Radar embed immediately in the target channel."""
+        """Builds and posts/updates the 2 Boss Radar embeds (Wave 3 & Olympus) in the target channel."""
         chan_id = target_channel_id
         if not chan_id:
             raw_cid = str(getattr(self.config.discord, "radar_channel_id", "")).strip()
@@ -434,42 +460,63 @@ class BossRadarCog(commands.Cog):
         if not isinstance(channel, discord.TextChannel):
             return None
 
-        embed, upcoming_ts, _, _ = await build_boss_radar_embed(self.config, self.logger)
+        embeds, _, _, _ = await build_boss_radar_embeds(self.config, self.logger)
+        keys = ("wave3", "olympus")
+        title_markers = (
+            "Veyra Boss Radar • Wave 3 Bosses",
+            "Veyra Boss Radar • Olympus Bosses",
+        )
 
-        target_msg: Optional[discord.Message] = None
-        if self._radar_msg_id:
-            try:
-                target_msg = await channel.fetch_message(self._radar_msg_id)
-            except Exception:
-                self._radar_msg_id = None
+        found_msgs: Dict[str, discord.Message] = {}
+        for k in keys:
+            mid = self._radar_msg_ids.get(k)
+            if mid:
+                try:
+                    found_msgs[k] = await channel.fetch_message(mid)
+                except Exception:
+                    self._radar_msg_ids.pop(k, None)
 
-        if not target_msg:
+        if len(found_msgs) < 2:
             try:
-                async for msg in channel.history(limit=25):
-                    if msg.author == self.bot.user and msg.embeds and "Veyra World Boss Spawn" in (msg.embeds[0].title or ""):
-                        target_msg = msg
-                        self._radar_msg_id = msg.id
-                        break
+                async for msg in channel.history(limit=30):
+                    if msg.author != self.bot.user or not msg.embeds:
+                        continue
+                    t = msg.embeds[0].title or ""
+                    if "Veyra World Boss Spawn" in t:
+                        try:
+                            await msg.delete()
+                        except Exception:
+                            pass
+                        continue
+                    for k, marker in zip(keys, title_markers):
+                        if marker in t and k not in found_msgs:
+                            found_msgs[k] = msg
+                            self._radar_msg_ids[k] = msg.id
             except Exception as hist_err:
                 self.logger.debug("Radar history lookup note: %s", hist_err)
 
-        if target_msg:
-            age_secs = (datetime.now(timezone.utc) - target_msg.created_at).total_seconds()
-            if age_secs > 86400:
-                try:
-                    await target_msg.delete()
-                except Exception:
-                    pass
-                target_msg = None
-                self._radar_msg_id = None
+        last_sent: Optional[discord.Message] = None
+        for k, emb in zip(keys, embeds):
+            target_msg = found_msgs.get(k)
+            if target_msg:
+                age_secs = (datetime.now(timezone.utc) - target_msg.created_at).total_seconds()
+                if age_secs > 86400:
+                    try:
+                        await target_msg.delete()
+                    except Exception:
+                        pass
+                    target_msg = None
+                    self._radar_msg_ids.pop(k, None)
 
-        if target_msg:
-            await target_msg.edit(embed=embed)
-            return target_msg
+            if target_msg:
+                await target_msg.edit(embed=emb)
+                last_sent = target_msg
+            else:
+                sent = await channel.send(embed=emb)
+                self._radar_msg_ids[k] = sent.id
+                last_sent = sent
 
-        sent = await channel.send(embed=embed)
-        self._radar_msg_id = sent.id
-        return sent
+        return last_sent
 
     async def _radar_loop(self) -> None:
         await self.bot.wait_until_ready()
