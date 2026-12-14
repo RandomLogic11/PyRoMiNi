@@ -788,7 +788,7 @@ def run_nd_pre9pm_evaluation(
         if damage_cap_lines:
             add_chunked_embed_fields(embed, "⚠️ Damage Cap Exceeded", _wrap_with_dividers(damage_cap_lines))
         if gribble_minor_lines:
-            add_chunked_embed_fields(embed, "⚠️ Gribble Cap Exceeded (10M)", _wrap_with_dividers(gribble_minor_lines))
+            add_chunked_embed_fields(embed, "⚠️ Exceeded Cap", _wrap_with_dividers(gribble_minor_lines))
 
         embed.set_footer(text=f"HAVOC • Agents of Chaos • Total Offenders: {len(offenders_set)}")
         return len(offenders_set), embed, strike_ids
@@ -899,7 +899,7 @@ def run_nd_gribbs_evaluation(
         embed.description = "🎉 Clean Run! No agents of HAVOC exceeded the **10M** Gribble cap today."
     else:
         formatted = ["━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"] + offender_lines + ["━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"]
-        add_chunked_embed_fields(embed, "⚠️ Exceeded Cap (10M)", formatted)
+        add_chunked_embed_fields(embed, "⚠️ Exceeded Cap", formatted)
 
     embed.set_footer(text=f"HAVOC • Agents of Chaos • Total Offenders: {len(offender_lines)}")
     return len(offender_lines), embed, strike_ids

@@ -269,7 +269,6 @@ def create_bot(
         for mod_path, cls_name, attr_name in (
             ("discord_bot.cogs.boss_radar", "BossRadarCog", "boss_radar_cog"),
             ("discord_bot.cogs.dungeons", "DungeonsCog", "dungeons_cog"),
-            ("discord_bot.cogs.guild_chat_cog", "GuildChatCog", "guild_chat_cog"),
         ):
             try:
                 import importlib
@@ -281,6 +280,13 @@ def create_bot(
                 logger.info("✅ Registered %s in bot setup_hook.", cls_name)
             except Exception as exc:
                 logger.error("Failed to register %s: %s", cls_name, exc)
+
+        try:
+            from discord_bot.linking_sync import RosterLinkStatusView
+            bot.add_view(RosterLinkStatusView(config.database.db_path))
+            logger.info("✅ Registered RosterLinkStatusView in bot setup_hook.")
+        except Exception as view_err:
+            logger.error("Failed to register RosterLinkStatusView: %s", view_err)
 
     bot.setup_hook = setup_hook
 

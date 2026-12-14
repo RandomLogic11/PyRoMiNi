@@ -424,6 +424,50 @@ def build_dungeon_open_embed(
     return embed
 
 
+def build_combined_dungeon_open_embed(
+    open_results: List[Dict[str, Any]],
+    opened_by: str = "PyRo",
+) -> discord.Embed:
+    """Builds a single combined HAVOC Chaos embed when ALL Dungeons are opened together."""
+    sections: List[str] = []
+    thumb_url: Optional[str] = None
+    inst_ids: List[str] = []
+
+    for res in open_results:
+        if not res.get("success"):
+            continue
+        dt = res.get("dungeon_type", "?")
+        display = res.get("display_name", dt)
+        enter_url = res.get("enter_url") or "https://demonicscans.org/guild_dungeon.php"
+        hp_mult = res.get("hp_multiplier", "1")
+        hp_str = f"{hp_mult}x" if not str(hp_mult).endswith("x") else str(hp_mult)
+        diff_label = res.get("difficulty_label", "Normal")
+        inst_id = str(res.get("instance_id", "N/A"))
+        inst_ids.append(f"{dt} #{inst_id}")
+        if thumb_url is None and res.get("image_url"):
+            thumb_url = res.get("image_url")
+
+        sections.append(
+            f"⚔️ **[{display} Dungeon ({dt})]({enter_url})**\n"
+            f"• **HP Multiplier:** `{hp_str}` • **Difficulty:** `{diff_label}` • **Instance:** `#{inst_id}`"
+        )
+
+    embed = discord.Embed(
+        title="🔥 All HAVOC Dungeons Unleashed!",
+        description=(
+            "\n\n".join(sections)
+            + f"\n\n🩸 **Opened By:** {opened_by}"
+        ),
+        color=0xDC2626,
+        timestamp=discord.utils.utcnow(),
+    )
+    if thumb_url:
+        embed.set_thumbnail(url=thumb_url)
+    footer_ids = " | ".join(inst_ids) if inst_ids else "N/A"
+    embed.set_footer(text=f"HAVOC • Agents of Chaos • {footer_ids}")
+    return embed
+
+
 def build_ffa_announcement_embed(
     status: DungeonFFAStatus,
     is_hourly_reminder: bool = False,
@@ -675,12 +719,22 @@ def delete_previous_ffa_msg(
     category: str,
     dungeon_type: str,
     logger: logging.Logger,
-    channel_id: int = 1511785370315001909,
+    channel_id: Optional[int] = None,
 ) -> None:
     """Deletes previous tracked FFA / reminder message for this category and clears the stored ID."""
     old_msg_id = get_saved_ffa_msg_id(db_path, category, dungeon_type)
     if not old_msg_id:
         return
+    if channel_id is None:
+        cfg = load_config()
+        raw_cid = str(
+            getattr(cfg.discord, "dungeon_channel_id", "")
+            or getattr(cfg.discord, "applications_channel_id", "")
+        ).strip()
+        if not raw_cid.isdigit():
+            set_saved_ffa_msg_id(db_path, category, dungeon_type, None)
+            return
+        channel_id = int(raw_cid)
     loop = getattr(bot, "loop", None) or getattr(bot, "event_loop", None)
     if bot and loop and hasattr(bot, "delete_channel_message"):
         import asyncio

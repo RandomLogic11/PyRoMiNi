@@ -14,13 +14,15 @@
      - **PvP Arena**: Section 1 (Node 7) and Section 2 (Node 8) — players join 4-slot PvP matches on a cooldown (`2h` between joins, default `4` match limit per section).
      - **Cube Dungeon Boss (CDB)**: *The Polyhedral Apex* at Node 12 / loc 14.
 - **Weekly Dungeon Open Schedule (IST)**:
-  - **Mon**: `20:30` | **Tue**: `10:00` | **Wed**: `13:00` | **Thu**: `18:00` | **Fri**: `17:00` | **Sat**: `12:00` | **Sun**: `05:30` (*Sunday Fast Run — CD does not open on Sunday*).
+  - **Mon**: `06:00` | **Tue**: `10:00` | **Wed**: `14:00` | **Thu**: `18:00` | **Fri**: `22:00` | **Sat**: `20:30` | **Sun**: `17:30` (*Sunday Fast Run — ND Gribbs only, skip HD & CD*).
+- **Default Dungeon Multipliers**:
+  - **ND**: `1.5x` | **HD**: `5x` | **CD**: `3x` (*Cataclysm Tier 5*)
 - **Pre-FFA vs FFA**:
   - **Mon–Sat**:
     - **CD PvE FFA**: `+3h` after opening.
     - **ND Gribbs & HD Minis FFA**: `+6h` after opening (strike check `-10m` before FFA).
     - **HDB & CDB FFA**: `+12h` after opening (strike check `-10m` before FFA).
-  - **Sun (`05:30 IST` Fast Run)**: Only **ND Gribbs** strike check (`-10m` before FFA) & FFA (`+6h` after opening); HD & CD skipped.
+  - **Sun (`17:30 IST` Fast Run)**: Only **ND Gribbs** strike check (`-10m` before FFA, `23:20`) & FFA (`+6h` after opening, `23:30`); HD & CD skipped.
 - **HAVOC Damage Caps & Strike Rules (No Fine System / No Minor-Major)**:
   - **Normal Dungeon (ND — Gribbs / *Gribble Junk-Magus*)**: `10M` (`10,000,000`)
   - **Hard Dungeon (HD — All 5 bosses: HD Minis & HDB evaluated separately)**: `7B` (`7,000,000,000`)

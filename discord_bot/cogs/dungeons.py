@@ -19,6 +19,7 @@ from discord.ext import commands
 from auth import GuildSession
 from core.config import Config
 from crawler.ffa_monitor import (
+    build_combined_dungeon_open_embed,
     build_dungeon_open_embed,
     build_ffa_announcement_embed,
     get_cd_boss_ffa_status,
@@ -81,48 +82,75 @@ class DungeonsCog(commands.GroupCog, group_name="dungeons", group_description="M
     # /dungeons open
     # -------------------------------------------------------------
     @app_commands.command(name="open", description="Open guild dungeon(s) on demonicscans.org using HAVOC presets")
-    @app_commands.describe(target="Which dungeon(s) to open")
+    @app_commands.describe(
+        target="Which dungeon(s) to open",
+        hp_multiplier="Optional HP multiplier (ignored for ALL Dungeons, which uses 1.5x/5x/3x defaults)",
+    )
     @app_commands.choices(
         target=[
-            app_commands.Choice(name="ALL Dungeons", value="ALL"),
-            app_commands.Choice(name="ND (Normal Dungeon)", value="ND"),
-            app_commands.Choice(name="HD (Hard Dungeon)", value="HD"),
-            app_commands.Choice(name="CD (Cube Dungeon)", value="CD"),
-        ]
+            app_commands.Choice(name="ALL Dungeons (Defaults: ND 1.5x, HD 5x, CD 3x)", value="ALL"),
+            app_commands.Choice(name="ND (Normal Dungeon — Default 1.5x)", value="ND"),
+            app_commands.Choice(name="HD (Hard Dungeon — Default 5x)", value="HD"),
+            app_commands.Choice(name="CD (Cube Dungeon — Default 3x)", value="CD"),
+        ],
+        hp_multiplier=[
+            app_commands.Choice(name="1x", value="1"),
+            app_commands.Choice(name="1.25x", value="1.25"),
+            app_commands.Choice(name="1.5x", value="1.5"),
+            app_commands.Choice(name="1.75x", value="1.75"),
+            app_commands.Choice(name="2x", value="2"),
+            app_commands.Choice(name="2.25x", value="2.25"),
+            app_commands.Choice(name="2.5x", value="2.5"),
+            app_commands.Choice(name="2.75x", value="2.75"),
+            app_commands.Choice(name="3x", value="3"),
+            app_commands.Choice(name="5x", value="5"),
+        ],
     )
-    async def cmd_open(self, interaction: discord.Interaction, target: app_commands.Choice[str]) -> None:
+    async def cmd_open(
+        self,
+        interaction: discord.Interaction,
+        target: app_commands.Choice[str],
+        hp_multiplier: Optional[app_commands.Choice[str]] = None,
+    ) -> None:
         if not await self._require_officer(interaction):
             return
         await interaction.response.defer(ephemeral=True, thinking=True)
 
         now_ist = datetime.now(IST_TZ)
-        if target.value == "ALL":
-            # On Sunday, CD does not open per MEMORY.md
+        is_all = target.value == "ALL"
+        if is_all:
             targets = ["ND", "HD"] if now_ist.weekday() == 6 else ["ND", "HD", "CD"]
+            chosen_hp = None  # Always use HAVOC defaults (ND 1.5x, HD 5x, CD 3x)
         else:
             targets = [target.value]
+            chosen_hp = hp_multiplier.value if hp_multiplier else None
 
         def _open_all() -> List[dict]:
             results = []
             with GuildSession(self.config, self.logger) as session:
                 for dt in targets:
-                    res = open_guild_dungeon(session, dt, logger=self.logger)
+                    res = open_guild_dungeon(session, dt, hp_multiplier=chosen_hp, logger=self.logger)
                     results.append(res)
             return results
 
         results = await asyncio.to_thread(_open_all)
         dest_chan = await self._resolve_target_channel(interaction.channel)
 
+        succeeded = [r for r in results if r.get("success")]
+        if is_all and succeeded and dest_chan:
+            combined_emb = build_combined_dungeon_open_embed(succeeded, opened_by=interaction.user.mention)
+            await dest_chan.send(embed=combined_emb)
+
         summary_lines: List[str] = []
         for res in results:
             dt = res.get("dungeon_type", "?")
             if res.get("success"):
-                open_emb = build_dungeon_open_embed(res, opened_by=interaction.user.mention)
-                if dest_chan:
+                if not is_all and dest_chan:
+                    open_emb = build_dungeon_open_embed(res, opened_by=interaction.user.mention)
                     await dest_chan.send(embed=open_emb)
                 schedule_exception_dungeon_jobs(dt, now_ist, self.config.database.db_path, self.logger)
                 summary_lines.append(
-                    f"✅ **{res['display_name']} (`{dt}`)** opened — Instance `#{res.get('instance_id', 'N/A')}`"
+                    f"✅ **{res['display_name']} (`{dt}`, `{res.get('hp_multiplier', '1')}x`)** — Instance `#{res.get('instance_id', 'N/A')}`"
                 )
             else:
                 summary_lines.append(f"❌ **{dt}** failed: `{res.get('message', 'Unknown error')}`")

@@ -372,7 +372,7 @@ def run_cd_boss_evaluation(
         embed.description = "🎉 Clean Run! No agents of HAVOC exceeded the **1.5B** cap on **The Polyhedral Apex (CDB)** today."
     else:
         formatted = ["━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"] + offender_lines + ["━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"]
-        add_chunked_embed_fields(embed, "⚠️ Exceeded Cap (1.5B)", formatted)
+        add_chunked_embed_fields(embed, "⚠️ Exceeded Cap", formatted)
 
     embed.set_footer(text=f"HAVOC • Agents of Chaos • Total Offenders: {len(offender_lines)}")
     return len(offender_lines), embed, strike_ids

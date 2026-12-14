@@ -450,7 +450,7 @@ DUNGEON_METADATA = {
         "cost_gold": 1_000_000,
         "image_url": "https://demonicscans.org/images/dungeons/dng_04df85148276536b.webp",
         "role_id": "1458925143001927760",
-        "default_hp": "1",
+        "default_hp": "1.5",
         "default_diff": "1",
     },
     "HD": {
@@ -460,7 +460,7 @@ DUNGEON_METADATA = {
         "cost_gold": 3_000_000,
         "image_url": "https://demonicscans.org/images/dungeons/dng_54a980d81882ecbd.webp",
         "role_id": "1458925352868122826",
-        "default_hp": "1.5",
+        "default_hp": "5",
         "default_diff": "1",
     },
     "CD": {

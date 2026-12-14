@@ -482,13 +482,13 @@ def run_cd_boss_30m_check_scheduled_job(db_path: str, logger: logging.Logger) ->
 
 
 WEEKLY_OPEN_SCHEDULE_IST = {
-    0: (20, 30),  # Mon
-    1: (10, 0),   # Tue
-    2: (13, 0),   # Wed
-    3: (18, 0),   # Thu
-    4: (17, 0),   # Fri
-    5: (12, 0),   # Sat
-    6: (5, 30),   # Sun (Fast Run: ND Gribbs only, no CD)
+    0: (6, 0),    # Mon: 6:00 AM
+    1: (10, 0),   # Tue: 10:00 AM
+    2: (14, 0),   # Wed: 2:00 PM
+    3: (18, 0),   # Thu: 6:00 PM
+    4: (22, 0),   # Fri: 10:00 PM
+    5: (20, 30),  # Sat: 8:30 PM
+    6: (17, 30),  # Sun: 5:30 PM (Fast Run: ND Gribbs only, no CD/HD)
 }
 _APSCHEDULER_DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 

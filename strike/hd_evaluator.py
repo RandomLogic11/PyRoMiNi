@@ -235,7 +235,7 @@ def run_hd_minis_evaluation(
                 + offender_lines
                 + ["━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"]
             )
-            add_chunked_embed_fields(embed, "⚠️ Exceeded Cap (7B)", formatted_lines)
+            add_chunked_embed_fields(embed, "⚠️ Exceeded Cap", formatted_lines)
 
         embed.set_footer(text=f"HAVOC • Agents of Chaos • Total Offenders: {len(player_strikes)}")
         return len(player_strikes), embed, strike_ids
@@ -356,7 +356,7 @@ def run_hd_boss_evaluation(
                 + offender_lines
                 + ["━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"]
             )
-            add_chunked_embed_fields(embed, "⚠️ Exceeded Cap (7B)", formatted_lines)
+            add_chunked_embed_fields(embed, "⚠️ Exceeded Cap", formatted_lines)
 
         embed.set_footer(text=f"HAVOC • Agents of Chaos • Total Offenders: {len(player_strikes)}")
         return len(player_strikes), embed, strike_ids

@@ -104,7 +104,6 @@ class DiscordConfig:
     colosseum_channel_id: str = ""
     radar_channel_id: str = ""
     dungeon_channel_id: str = ""
-    guild_chat_channel_id: str = ""
 
 
 
@@ -311,10 +310,6 @@ def load_config(config_path: str = "config.yaml", env_path: str = ".env") -> Con
         "DISCORD_DUNGEON_CHANNEL_ID",
         str(raw_discord.get("dungeon_channel_id", "")),
     ).strip()
-    guild_chat_channel_id = os.getenv(
-        "DISCORD_GUILD_CHAT_CHANNEL_ID",
-        str(raw_discord.get("guild_chat_channel_id", "")),
-    ).strip()
 
 
     # 5. Fail-Fast Validation Checks
@@ -387,7 +382,6 @@ def load_config(config_path: str = "config.yaml", env_path: str = ".env") -> Con
         colosseum_channel_id=colosseum_channel_id,
         radar_channel_id=radar_channel_id,
         dungeon_channel_id=dungeon_channel_id,
-        guild_chat_channel_id=guild_chat_channel_id,
     )
 
 
