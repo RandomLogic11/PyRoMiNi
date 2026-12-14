@@ -328,12 +328,12 @@ def crawl_dungeon_instance(
     dt = dungeon_type.upper()
     location_urls: List[str] = []
 
-    # If CD (Cube Dungeon) or explicit Type 3, construct node URLs for monster sections 11, 12, 13
+    # If CD (Cube Dungeon) or explicit Type 3, construct node URLs for monster sections 11, 12, 13, and 14 (CDB)
     if dt == "CD" or instance_id == "12372":
         dt = "CD"
         location_urls = [
             f"guild_dungeon_location.php?instance_id={instance_id}&location_id={node}"
-            for node in ["11", "12", "13"]
+            for node in ["11", "12", "13", "14"]
         ]
         logger.info("Configured %d Cube Dungeon (CD) node URLs: %s", len(location_urls), location_urls)
     else:
