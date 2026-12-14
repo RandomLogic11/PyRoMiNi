@@ -802,27 +802,27 @@ def run_nd_gribbs_evaluation(
     """Crawls live ND instance and checks ONLY ND Gribbs against HAVOC's 10M cap (10m before FFA)."""
     from crawler import crawl_dungeon_instance, get_active_dungeon_instance_ids
 
-    def _crawl_nd(s: GuildSession) -> bool:
+    def _crawl_nd(s: GuildSession) -> str:
         active_ids = get_active_dungeon_instance_ids(s, logger)
         nd_id = active_ids.get("ND", "").strip()
         if not nd_id:
-            return False
+            return ""
         with get_db_connection(db_path) as conn:
             cur = conn.cursor()
             cur.execute("DELETE FROM damage_records WHERE mob_id IN (SELECT mob_id FROM mobs WHERE dungeon_type = 'ND');")
             cur.execute("DELETE FROM mobs WHERE dungeon_type = 'ND';")
             conn.commit()
         crawl_dungeon_instance(s, nd_id, db_path, logger, dungeon_type="ND")
-        return True
+        return nd_id
 
     if session:
-        crawl_ok = _crawl_nd(session)
+        nd_id = _crawl_nd(session)
     else:
         config = load_config()
         with GuildSession(config, logger) as live_session:
-            crawl_ok = _crawl_nd(live_session)
+            nd_id = _crawl_nd(live_session)
 
-    if not crawl_ok:
+    if not nd_id:
         embed = discord.Embed(
             title="🔥 Shadowbridge Warrens (ND) — Gribbs Cap Report",
             description="⚠️ **Evaluation Skipped:** Could not fetch active Normal Dungeon data.",
@@ -859,9 +859,12 @@ def run_nd_gribbs_evaluation(
             p_name = r["player_name"]
             entry = offenders.setdefault(
                 p_name,
-                {"pid": str(r["pid"] or "").strip(), "discord_id": str(r["discord_id"] or "").strip(), "hits": []},
+                {"pid": str(r["pid"] or "").strip(), "discord_id": str(r["discord_id"] or "").strip(), "hits": [], "max_dmg": 0},
             )
-            entry["hits"].append(f"'{r['mob_name']}' ({int(r['damage'])/1e6:.1f}M)")
+            dmg_val = int(r["damage"])
+            if dmg_val > entry["max_dmg"]:
+                entry["max_dmg"] = dmg_val
+            entry["hits"].append(f"'{r['mob_name']}' ({dmg_val/1e6:.1f}M)")
 
         offender_lines: List[str] = []
         strike_ids: List[int] = []
@@ -874,7 +877,7 @@ def run_nd_gribbs_evaluation(
                 who = f"[**{p_name}**](https://demonicscans.org/player.php?pid={pid})"
             else:
                 who = f"**{p_name}**"
-            offender_lines.append(f"`[{idx:02d}]`  {who}")
+            offender_lines.append(f"`[{idx:02d}]`  {who} — **{info['max_dmg']/1e6:.2f}M** DMG")
             s_id = record_dungeon_strike(
                 conn,
                 dungeon="ND",
@@ -895,9 +898,12 @@ def run_nd_gribbs_evaluation(
     )
     embed.set_thumbnail(url=ND_IMAGE_URL)
 
+    nd_link = f"https://demonicscans.org/guild_dungeon_enter.php?id={nd_id}"
+    subtitle = f"🔗 [**Open Normal Dungeon (Instance #{nd_id})**]({nd_link})"
     if not offender_lines:
-        embed.description = "🎉 Clean Run! No agents of HAVOC exceeded the **10M** Gribble cap today."
+        embed.description = f"{subtitle}\n\n🎉 Clean Run! No agents of HAVOC exceeded the **10M** Gribble cap today."
     else:
+        embed.description = subtitle
         formatted = ["━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"] + offender_lines + ["━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"]
         add_chunked_embed_fields(embed, "⚠️ Exceeded Cap", formatted)
 

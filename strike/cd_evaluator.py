@@ -284,28 +284,28 @@ def run_cd_boss_evaluation(
     """Evaluates Cube Dungeon Boss (CDB - The Polyhedral Apex) against HAVOC's 1.2B damage cap."""
     from crawler import crawl_dungeon_instance, get_active_dungeon_instance_ids
 
-    def _crawl_cd(s: GuildSession) -> bool:
+    def _crawl_cd(s: GuildSession) -> str:
         active_ids = get_active_dungeon_instance_ids(s, logger)
         cd_id = active_ids.get("CD", "").strip()
         if not cd_id:
-            return False
+            return ""
         with get_db_connection(db_path) as conn:
             cur = conn.cursor()
             cur.execute("DELETE FROM damage_records WHERE mob_id IN (SELECT mob_id FROM mobs WHERE dungeon_type = 'CD');")
             cur.execute("DELETE FROM mobs WHERE dungeon_type = 'CD';")
             conn.commit()
         crawl_dungeon_instance(s, cd_id, db_path, logger, dungeon_type="CD")
-        return True
+        return cd_id
 
-    crawl_ok = False
+    cd_id = ""
     if session:
-        crawl_ok = _crawl_cd(session)
+        cd_id = _crawl_cd(session)
     else:
         config = load_config()
         with GuildSession(config, logger) as live_session:
-            crawl_ok = _crawl_cd(live_session)
+            cd_id = _crawl_cd(live_session)
 
-    if not crawl_ok:
+    if not cd_id:
         embed = discord.Embed(
             title="⚡ Cube Dungeon Boss (CDB) — Cap Report",
             description="⚠️ **Evaluation Skipped:** Could not fetch active Cube Dungeon data.",
@@ -346,7 +346,7 @@ def run_cd_boss_evaluation(
                 who = f"[**{p_name}**](https://demonicscans.org/player.php?pid={pid})"
             else:
                 who = f"**{p_name}**"
-            offender_lines.append(f"`[{offender_idx:02d}]`  {who}")
+            offender_lines.append(f"`[{offender_idx:02d}]`  {who} — **{dmg/1e9:.2f}B** DMG")
             offender_idx += 1
             s_id = record_dungeon_strike(
                 conn,
@@ -368,9 +368,12 @@ def run_cd_boss_evaluation(
     )
     embed.set_thumbnail(url=CD_IMAGE_URL)
 
+    dungeon_link = f"https://demonicscans.org/guild_dungeon_enter.php?id={cd_id}"
+    subtitle = f"🔗 [**Open Cube Dungeon (Instance #{cd_id})**]({dungeon_link})"
     if not offender_lines:
-        embed.description = "🎉 Clean Run! No agents of HAVOC exceeded the **1.5B** cap on **The Polyhedral Apex (CDB)** today."
+        embed.description = f"{subtitle}\n\n🎉 Clean Run! No agents of HAVOC exceeded the **1.5B** cap on **The Polyhedral Apex (CDB)** today."
     else:
+        embed.description = subtitle
         formatted = ["━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"] + offender_lines + ["━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"]
         add_chunked_embed_fields(embed, "⚠️ Exceeded Cap", formatted)
 

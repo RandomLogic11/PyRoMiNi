@@ -67,16 +67,16 @@ def add_chunked_embed_fields(embed: discord.Embed, base_name: str, lines: List[s
         embed.add_field(name=field_name, value="\n".join(current_chunk), inline=False)
 
 
-def _ensure_live_hd_crawl(session: Optional[GuildSession], db_path: str, logger: logging.Logger) -> bool:
-    """Crawls and persists the active HD instance before running evaluation."""
+def _ensure_live_hd_crawl(session: Optional[GuildSession], db_path: str, logger: logging.Logger) -> str:
+    """Crawls and persists the active HD instance before running evaluation. Returns hd_id or empty string."""
     from crawler import crawl_dungeon_instance, get_active_dungeon_instance_ids
 
-    def _crawl(s: GuildSession) -> bool:
+    def _crawl(s: GuildSession) -> str:
         active_ids = get_active_dungeon_instance_ids(s, logger)
         hd_id = active_ids.get("HD", "").strip()
         if not hd_id:
             logger.error("❌ Could not find an active or today's ended Hard Dungeon (HD) instance on guild_dungeon.php.")
-            return False
+            return ""
 
         logger.info("🎯 Crawling Live Active Hard Dungeon (HD) Instance ID: %s", hd_id)
         # Purge stale HD data first so older days' mobs cannot conflict
@@ -87,14 +87,14 @@ def _ensure_live_hd_crawl(session: Optional[GuildSession], db_path: str, logger:
             conn.commit()
 
         crawl_dungeon_instance(s, hd_id, db_path, logger, dungeon_type="HD")
-        return True
+        return hd_id
 
     if session:
         try:
             return _crawl(session)
         except Exception as err:
             logger.error("Live HD crawl error: %s", err)
-            return False
+            return ""
     else:
         try:
             config = load_config()
@@ -102,7 +102,7 @@ def _ensure_live_hd_crawl(session: Optional[GuildSession], db_path: str, logger:
                 return _crawl(live_session)
         except Exception as err:
             logger.error("Live HD crawl initialization error: %s", err)
-            return False
+            return ""
 
 
 def run_hd_minis_evaluation(
@@ -113,8 +113,8 @@ def run_hd_minis_evaluation(
 ) -> Tuple[int, discord.Embed, List[int]]:
     """Evaluates the 4 Normal Mobs (MINIs) in Hard Dungeon (HD) 10m before FFA."""
     logger.info("Executing Live HD MINIs (4 Normal Mobs, 7B Cap) Strike Evaluation...")
-    crawl_ok = _ensure_live_hd_crawl(session, db_path, logger)
-    if not crawl_ok:
+    hd_id = _ensure_live_hd_crawl(session, db_path, logger)
+    if not hd_id:
         logger.warning("Aborting HD MINIs evaluation: DemonicScans.org was unreachable.")
         embed = discord.Embed(
             title="🔥 Hard Dungeon MINIs — Cap Report",
@@ -192,7 +192,8 @@ def run_hd_minis_evaluation(
             d_id = info["discord_id"]
             pid = info["pid"]
 
-            line = _format_offender_line(idx, d_id, p_name, pid)
+            max_dmg = max((int(v["damage"]) for v in info.get("violations", [])), default=0)
+            line = f"{_format_offender_line(idx, d_id, p_name, pid)} — **{max_dmg/1e9:.2f}B** DMG"
 
             v_details = []
             for v in info.get("violations", []):
@@ -227,9 +228,12 @@ def run_hd_minis_evaluation(
         )
         embed.set_thumbnail(url=HD_IMAGE_URL)
 
+        hd_link = f"https://demonicscans.org/guild_dungeon_enter.php?id={hd_id}"
+        subtitle = f"🔗 [**Open Hard Dungeon (Instance #{hd_id})**]({hd_link})"
         if not player_strikes:
-            embed.description = "🎉 Clean Run! No agents of HAVOC exceeded the **7B** cap on HD MINIs today."
+            embed.description = f"{subtitle}\n\n🎉 Clean Run! No agents of HAVOC exceeded the **7B** cap on HD MINIs today."
         else:
+            embed.description = subtitle
             formatted_lines = (
                 ["━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"]
                 + offender_lines
@@ -249,8 +253,8 @@ def run_hd_boss_evaluation(
 ) -> Tuple[int, discord.Embed, List[int]]:
     """Evaluates the 5th Mob (Final Boss / HDB) in Hard Dungeon (HD) 10m before FFA."""
     logger.info("Executing Live HD Final Boss (HDB, 7B Cap) Strike Evaluation...")
-    crawl_ok = _ensure_live_hd_crawl(session, db_path, logger)
-    if not crawl_ok:
+    hd_id = _ensure_live_hd_crawl(session, db_path, logger)
+    if not hd_id:
         logger.warning("Aborting HD Boss evaluation: DemonicScans.org was unreachable.")
         embed = discord.Embed(
             title="💀 Hard Dungeon Final Boss (HDB) — Cap Report",
@@ -322,7 +326,7 @@ def run_hd_boss_evaluation(
             d_id = info["discord_id"]
             pid = info["pid"]
             p_dmg = info.get("damage", 0)
-            line = _format_offender_line(idx, d_id, p_name, pid)
+            line = f"{_format_offender_line(idx, d_id, p_name, pid)} — **{p_dmg/1e9:.2f}B** DMG"
             reason = f"[HDB] Exceeded 7B Final Boss '{boss_mob_name}' Cap ({p_dmg/1e9:.3f}B)"
 
             s_id = record_dungeon_strike(
@@ -348,9 +352,12 @@ def run_hd_boss_evaluation(
         )
         embed.set_thumbnail(url=HD_IMAGE_URL)
 
+        hd_link = f"https://demonicscans.org/guild_dungeon_enter.php?id={hd_id}"
+        subtitle = f"🔗 [**Open Hard Dungeon (Instance #{hd_id})**]({hd_link})"
         if not player_strikes:
-            embed.description = f"🎉 Clean Run! No agents of HAVOC exceeded the **7B** Final Boss cap on `{boss_mob_name}` today."
+            embed.description = f"{subtitle}\n\n🎉 Clean Run! No agents of HAVOC exceeded the **7B** Final Boss cap on `{boss_mob_name}` today."
         else:
+            embed.description = subtitle
             formatted_lines = (
                 ["━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"]
                 + offender_lines
