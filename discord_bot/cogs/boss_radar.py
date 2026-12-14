@@ -331,12 +331,12 @@ async def build_boss_radar_embeds(
                         time_left = max(0, death_ts - now)
 
                         if b.get("is_god"):
-                            phase_str = " • 🟢 **[P3]**" if time_left <= 24 * 3600 else " • 🟡 **[P1]**"
+                            phase_str = " • **[Phase 3]**" if time_left <= 24 * 3600 else " • **[Phase 1]**"
                             p3_trans = death_ts - 24 * 3600
                             if p3_trans > now:
                                 upcoming_ts.append(p3_trans)
                         elif b.get("boss_key") in ("general_skarn", "general_vessir", "general_hrazz", "baron_drakzareth"):
-                            phase_str = " • 🟢 **[P2]**" if is_general_baron_phase2(now) else " • 🟡 **[P1]**"
+                            phase_str = " • **[Phase 2]**" if is_general_baron_phase2(now) else " • **[Phase 1]**"
 
                         if death_ts > now:
                             upcoming_ts.append(death_ts)
