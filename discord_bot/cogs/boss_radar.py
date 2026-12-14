@@ -23,7 +23,7 @@ IST_TZ = timezone(timedelta(hours=5, minutes=30))
 
 RADAR_CATEGORIES: List[Dict[str, Any]] = [
     {
-        "name": "🏰 Gate 3 Wave 8 • Tyrant & Sunfang Generals",
+        "name": "🐉 Gate 3 Wave 8 • Tyrant & Sunfang Generals",
         "gate": 3,
         "wave": 8,
         "bosses": [
@@ -231,7 +231,7 @@ async def build_boss_radar_embeds(
             await asyncio.gather(*(get_battle_die_ts(m_id) for m_id in unique_mids))
 
         wave3_embed = discord.Embed(
-            title="🏰 Veyra Boss Radar • Wave 3 Bosses",
+            title="🐉 Veyra Boss Radar • Wave 3 Bosses",
             description="Live spawn windows, dynamic death timers, and direct battle portals for Gate 3 Wave 8.",
             color=0xDC2626,
         )
@@ -331,12 +331,12 @@ async def build_boss_radar_embeds(
                         time_left = max(0, death_ts - now)
 
                         if b.get("is_god"):
-                            phase_str = " • **[P3]**" if time_left <= 24 * 3600 else " • **[P1]**"
+                            phase_str = " • 🟢 **[P3]**" if time_left <= 24 * 3600 else " • 🟡 **[P1]**"
                             p3_trans = death_ts - 24 * 3600
                             if p3_trans > now:
                                 upcoming_ts.append(p3_trans)
                         elif b.get("boss_key") in ("general_skarn", "general_vessir", "general_hrazz", "baron_drakzareth"):
-                            phase_str = " • **[P2]**" if is_general_baron_phase2(now) else " • **[P1]**"
+                            phase_str = " • 🟢 **[P2]**" if is_general_baron_phase2(now) else " • 🟡 **[P1]**"
 
                         if death_ts > now:
                             upcoming_ts.append(death_ts)
@@ -395,15 +395,15 @@ async def build_boss_radar_embeds(
                     lines.append(f"⚪ **{first_name}** is DOWN")
 
             target_embed.add_field(name=sec["name"], value="\n".join(lines), inline=False)
-            if any(line.startswith("🔴") for line in lines):
+            if any(" is UP!" in line for line in lines):
                 if sec["gate"] == 3:
                     wave3_up = True
                 else:
                     olympus_up = True
 
-        wave3_embed.color = 0xDC2626 if wave3_up else 0x1F2937
+        wave3_embed.color = 0xDC2626 if wave3_up else 0xEA580C
         wave3_embed.set_footer(text="HAVOC • Agents of Chaos • All clock times adapt to your device's timezone")
-        olympus_embed.color = 0xDC2626 if olympus_up else 0x1F2937
+        olympus_embed.color = 0xDC2626 if olympus_up else 0xEA580C
         olympus_embed.set_footer(text="HAVOC • Agents of Chaos • All clock times adapt to your device's timezone")
         upcoming_ts.extend(get_upcoming_wave_milestones(now))
 
