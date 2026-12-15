@@ -83,6 +83,45 @@ def get_active_dungeon_instance_ids(
     return active_instances
 
 
+def get_currently_open_dungeon_instances(
+    session: GuildSession,
+    logger: logging.Logger,
+) -> Dict[str, str]:
+    """Returns only currently open ('Enter' / 'Opened today') instance IDs for ND, HD, and CD."""
+    open_instances: Dict[str, str] = {}
+    candidates: Dict[str, List[Tuple[int, str]]] = {"CD": [], "HD": [], "ND": []}
+    try:
+        html = session.fetch_page("guild_dungeon.php")
+        from bs4 import BeautifulSoup
+
+        soup = BeautifulSoup(html, "html.parser")
+        for card in soup.find_all("div", class_="card"):
+            card_text = card.get_text(separator=" ", strip=True)
+            if "Status: failed" in card_text:
+                continue
+            for enter_link in card.find_all("a", href=lambda h: h and "guild_dungeon_enter.php?id=" in h):
+                inst_id_str = enter_link["href"].split("id=")[-1].strip()
+                if not inst_id_str.isdigit():
+                    continue
+                is_currently_open = "Enter" in enter_link.get_text() or "Opened today" in card_text
+                if not is_currently_open:
+                    continue
+                inst_id_num = int(inst_id_str)
+                if "Polyhedral Crucible" in card_text or "Cube" in card_text:
+                    candidates["CD"].append((inst_id_num, inst_id_str))
+                elif "Castle of the Fallen Prince" in card_text or "Fallen" in card_text:
+                    candidates["HD"].append((inst_id_num, inst_id_str))
+                elif "Shadowbridge Warrens" in card_text or "Shadowbridge" in card_text:
+                    candidates["ND"].append((inst_id_num, inst_id_str))
+        for dt, cands in candidates.items():
+            if cands:
+                cands.sort(key=lambda x: x[0], reverse=True)
+                open_instances[dt] = cands[0][1]
+    except Exception as err:
+        logger.warning("Could not parse currently open dungeon instances: %s", err)
+    return open_instances
+
+
 def _fetch_roster_via_boss_accounts(db_path: str, user_agent: str, logger: logging.Logger) -> Optional[str]:
     """Attempts to fetch live guild_members.php using cookies or credentials from registered boss_farm_accounts."""
     import json

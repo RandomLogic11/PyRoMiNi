@@ -145,6 +145,9 @@ class DungeonsCog(commands.GroupCog, group_name="dungeons", group_description="M
         for res in results:
             dt = res.get("dungeon_type", "?")
             if res.get("success"):
+                from database import set_system_metadata_value
+                if res.get("instance_id"):
+                    set_system_metadata_value(self.config.database.db_path, f"auto_open_pinged_{dt}", str(res["instance_id"]))
                 if not is_all and dest_chan:
                     open_emb = build_dungeon_open_embed(res, opened_by=interaction.user.mention)
                     await dest_chan.send(embed=open_emb)

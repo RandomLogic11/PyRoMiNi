@@ -1095,3 +1095,72 @@ def run_boss_spawn_10m_monitor_job(bot_ref: Any, db_path: str, logger: logging.L
     except Exception as err:
         logger.error("❌ Error in run_boss_spawn_10m_monitor_job: %s", err)
 
+
+def run_dungeon_open_2m_monitor_job(bot_ref: Any, db_path: str, logger: logging.Logger) -> None:
+    """Checks every 2 minutes from today's scheduled open time and auto-pings newly opened dungeons."""
+    try:
+        from crawler.pipeline import (
+            CD_DIFFICULTY_LABELS,
+            DUNGEON_METADATA,
+            get_currently_open_dungeon_instances,
+        )
+        from database import get_system_metadata_value, set_system_metadata_value
+        from scheduler.daily_reset import WEEKLY_OPEN_SCHEDULE_IST
+
+        now_ist = datetime.now(zoneinfo.ZoneInfo("Asia/Kolkata"))
+        open_h, open_m = WEEKLY_OPEN_SCHEDULE_IST.get(now_ist.weekday(), (10, 0))
+        scheduled_open = now_ist.replace(hour=open_h, minute=open_m, second=0, microsecond=0)
+        if now_ist < scheduled_open:
+            return
+
+        cfg = load_config()
+        with GuildSession(cfg, logger) as s:
+            open_ids = get_currently_open_dungeon_instances(s, logger)
+
+        if not open_ids:
+            return
+
+        allowed_dts = ["ND"] if now_ist.weekday() == 6 else ["ND", "HD", "CD"]
+        newly_opened: List[Dict[str, Any]] = []
+        for dt in allowed_dts:
+            inst_id = open_ids.get(dt, "").strip()
+            if not inst_id:
+                continue
+            prev_id = get_system_metadata_value(db_path, f"auto_open_pinged_{dt}")
+            if prev_id == inst_id:
+                continue
+            meta = DUNGEON_METADATA[dt]
+            diff = meta["default_diff"]
+            newly_opened.append(
+                {
+                    "success": True,
+                    "instance_id": inst_id,
+                    "dungeon_type": dt,
+                    "display_name": meta["display_name"],
+                    "dungeon_name": meta["name"],
+                    "enter_url": f"https://demonicscans.org/guild_dungeon_enter.php?id={inst_id}",
+                    "image_url": meta["image_url"],
+                    "role_id": meta["role_id"],
+                    "hp_multiplier": meta["default_hp"],
+                    "difficulty_tier": diff,
+                    "difficulty_label": CD_DIFFICULTY_LABELS.get(diff, f"Tier {diff}"),
+                }
+            )
+
+        if not newly_opened:
+            return
+
+        if len(newly_opened) > 1:
+            embed = build_combined_dungeon_open_embed(newly_opened, opened_by="Auto-Detected In-Game")
+        else:
+            embed = build_dungeon_open_embed(newly_opened[0], opened_by="Auto-Detected In-Game")
+
+        ping = "<@&1426021708866912419>"
+        sent = _dispatch_embed(bot_ref, ping, embed, None, logger)
+        if sent:
+            for item in newly_opened:
+                set_system_metadata_value(db_path, f"auto_open_pinged_{item['dungeon_type']}", item["instance_id"])
+            logger.info("📢 Auto-pinged opened dungeon(s): %s", [i["dungeon_type"] for i in newly_opened])
+    except Exception as err:
+        logger.error("❌ Error in run_dungeon_open_2m_monitor_job: %s", err)
+
