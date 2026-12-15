@@ -122,6 +122,47 @@ def get_currently_open_dungeon_instances(
     return open_instances
 
 
+def deduce_dungeon_hp_multiplier(
+    session: GuildSession,
+    dungeon_type: str,
+    instance_id: str,
+    logger: Optional[logging.Logger] = None,
+) -> str:
+    """Deduces the live HP multiplier by checking a reference mob's max_hp against its 1x base HP."""
+    from dungeon import parse_location_mobs
+
+    dt = dungeon_type.strip().upper()
+    spec = {
+        "ND": ("4", "gribble", 200_000_000),
+        "HD": ("6", "", 80_000_000_000),
+        "CD": ("11", "prismblade", 2_500_000_000),
+    }.get(dt)
+    if not spec or not instance_id:
+        return ""
+
+    loc_id, name_hint, base_hp = spec
+    try:
+        html = session.fetch_page(f"guild_dungeon_location.php?instance_id={instance_id}&location_id={loc_id}")
+        mobs = parse_location_mobs(html)
+        target_mob = None
+        if name_hint:
+            for m in mobs:
+                if name_hint in str(m.get("mob_name", "")).lower():
+                    target_mob = m
+                    break
+        if not target_mob and mobs:
+            target_mob = mobs[0]
+        if target_mob:
+            max_hp = int(target_mob.get("max_hp") or 0)
+            if max_hp > 0:
+                mult = round(max_hp / base_hp, 2)
+                return f"{mult:g}"
+    except Exception as exc:
+        if logger:
+            logger.debug("Could not deduce %s HP multiplier for #%s: %s", dt, instance_id, exc)
+    return ""
+
+
 def _fetch_roster_via_boss_accounts(db_path: str, user_agent: str, logger: logging.Logger) -> Optional[str]:
     """Attempts to fetch live guild_members.php using cookies or credentials from registered boss_farm_accounts."""
     import json

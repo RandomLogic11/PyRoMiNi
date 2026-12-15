@@ -138,8 +138,8 @@ class DungeonsCog(commands.GroupCog, group_name="dungeons", group_description="M
 
         succeeded = [r for r in results if r.get("success")]
         if is_all and succeeded and dest_chan:
-            combined_emb = build_combined_dungeon_open_embed(succeeded, opened_by=interaction.user.mention)
-            await dest_chan.send(embed=combined_emb)
+            open_embeds = [build_dungeon_open_embed(r, opened_by=interaction.user.mention) for r in succeeded]
+            await dest_chan.send(embeds=open_embeds)
 
         summary_lines: List[str] = []
         for res in results:

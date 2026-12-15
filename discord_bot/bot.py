@@ -326,11 +326,12 @@ def create_bot(
 
     async def dispatch_ffa_announcement(
         content: str,
-        embed: discord.Embed,
+        embed: Optional[discord.Embed] = None,
         view: Optional[discord.ui.View] = None,
         target_channel_id: Optional[int] = None,
+        embeds: Optional[list[discord.Embed]] = None,
     ) -> Optional[discord.Message]:
-        """Dispatches automated FFA announcement embed (without redirect button)."""
+        """Dispatches automated FFA/dungeon announcement embed(s) (without redirect button)."""
         chan_raw = str(
             target_channel_id
             or getattr(config.discord, "dungeon_channel_id", "")
@@ -340,7 +341,11 @@ def create_bot(
         if not channel:
             logger.warning("⚠️ Dungeon/FFA channel ID '%s' not found or bot lacks permission.", chan_raw)
             return None
-        kwargs: dict = {"embed": embed}
+        kwargs: dict = {}
+        if embeds:
+            kwargs["embeds"] = embeds
+        elif embed is not None:
+            kwargs["embed"] = embed
         if content and content.strip():
             kwargs["content"] = content.strip()
         if view is not None:

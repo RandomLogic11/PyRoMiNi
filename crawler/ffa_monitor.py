@@ -401,13 +401,15 @@ def build_dungeon_open_embed(
     dt = str(open_res.get("dungeon_type", "")).upper()
     display = open_res.get("display_name", dt or "Dungeon")
     enter_url = open_res.get("enter_url") or "https://demonicscans.org/guild_dungeon.php"
-    hp_mult = open_res.get("hp_multiplier", "1")
-    hp_str = f"{hp_mult}x" if not str(hp_mult).endswith("x") else str(hp_mult)
+    hp_mult = str(open_res.get("hp_multiplier") or "").strip()
     diff_label = open_res.get("difficulty_label", "Normal")
     inst_id = open_res.get("instance_id", "N/A")
     img_url = open_res.get("image_url", "")
 
-    spec_lines = [f"• **HP Multiplier:** `{hp_str}`"]
+    spec_lines: List[str] = []
+    if hp_mult:
+        hp_str = f"{hp_mult}x" if not hp_mult.endswith("x") else hp_mult
+        spec_lines.append(f"• **HP Multiplier:** `{hp_str}`")
     if dt == "CD":
         spec_lines.append(f"• **Difficulty:** `{diff_label}`")
     spec_lines.append(f"• **Opened By:** {opened_by}")
@@ -758,10 +760,11 @@ def delete_previous_ffa_msg(
 def _dispatch_embed(
     bot: Any,
     ping: str,
-    embed: discord.Embed,
-    view: discord.ui.View,
+    embed: Optional[discord.Embed],
+    view: Optional[discord.ui.View],
     logger: logging.Logger,
     target_channel_id: Optional[int] = None,
+    embeds: Optional[List[discord.Embed]] = None,
 ) -> Optional[discord.Message]:
     """Helper to dispatch announcements from scheduler thread to the Discord event loop."""
     loop = getattr(bot, "loop", None) or getattr(bot, "event_loop", None)
@@ -770,7 +773,7 @@ def _dispatch_embed(
         return None
     import asyncio
     fut = asyncio.run_coroutine_threadsafe(
-        bot.dispatch_ffa_announcement(content=ping, embed=embed, view=view, target_channel_id=target_channel_id),
+        bot.dispatch_ffa_announcement(content=ping, embed=embed, view=view, target_channel_id=target_channel_id, embeds=embeds),
         loop,
     )
     try:
@@ -1107,6 +1110,7 @@ def run_dungeon_open_2m_monitor_job(bot_ref: Any, db_path: str, logger: logging.
         from crawler.pipeline import (
             CD_DIFFICULTY_LABELS,
             DUNGEON_METADATA,
+            deduce_dungeon_hp_multiplier,
             get_currently_open_dungeon_instances,
         )
         from database import get_system_metadata_value, set_system_metadata_value
@@ -1118,50 +1122,50 @@ def run_dungeon_open_2m_monitor_job(bot_ref: Any, db_path: str, logger: logging.
         if now_ist < scheduled_open:
             return
 
+        allowed_dts = ["ND"] if now_ist.weekday() == 6 else ["ND", "HD", "CD"]
+        newly_opened: List[Dict[str, Any]] = []
+
         cfg = load_config()
         with GuildSession(cfg, logger) as s:
             open_ids = get_currently_open_dungeon_instances(s, logger)
+            if not open_ids:
+                return
 
-        if not open_ids:
-            return
-
-        allowed_dts = ["ND"] if now_ist.weekday() == 6 else ["ND", "HD", "CD"]
-        newly_opened: List[Dict[str, Any]] = []
-        for dt in allowed_dts:
-            inst_id = open_ids.get(dt, "").strip()
-            if not inst_id:
-                continue
-            prev_id = get_system_metadata_value(db_path, f"auto_open_pinged_{dt}")
-            if prev_id == inst_id:
-                continue
-            meta = DUNGEON_METADATA[dt]
-            diff = meta["default_diff"]
-            newly_opened.append(
-                {
-                    "success": True,
-                    "instance_id": inst_id,
-                    "dungeon_type": dt,
-                    "display_name": meta["display_name"],
-                    "dungeon_name": meta["name"],
-                    "enter_url": f"https://demonicscans.org/guild_dungeon_enter.php?id={inst_id}",
-                    "image_url": meta["image_url"],
-                    "role_id": meta["role_id"],
-                    "hp_multiplier": meta["default_hp"],
-                    "difficulty_tier": diff,
-                    "difficulty_label": CD_DIFFICULTY_LABELS.get(diff, f"Tier {diff}"),
-                }
-            )
+            for dt in allowed_dts:
+                inst_id = open_ids.get(dt, "").strip()
+                if not inst_id:
+                    continue
+                prev_id = get_system_metadata_value(db_path, f"auto_open_pinged_{dt}")
+                if prev_id == inst_id:
+                    continue
+                meta = DUNGEON_METADATA[dt]
+                diff = meta["default_diff"]
+                deduced_hp = deduce_dungeon_hp_multiplier(s, dt, inst_id, logger)
+                newly_opened.append(
+                    {
+                        "success": True,
+                        "instance_id": inst_id,
+                        "dungeon_type": dt,
+                        "display_name": meta["display_name"],
+                        "dungeon_name": meta["name"],
+                        "enter_url": f"https://demonicscans.org/guild_dungeon_enter.php?id={inst_id}",
+                        "image_url": meta["image_url"],
+                        "role_id": meta["role_id"],
+                        "hp_multiplier": deduced_hp,
+                        "difficulty_tier": diff,
+                        "difficulty_label": CD_DIFFICULTY_LABELS.get(diff, f"Tier {diff}"),
+                    }
+                )
 
         if not newly_opened:
             return
 
-        if len(newly_opened) > 1:
-            embed = build_combined_dungeon_open_embed(newly_opened, opened_by="Auto-Detected In-Game")
-        else:
-            embed = build_dungeon_open_embed(newly_opened[0], opened_by="Auto-Detected In-Game")
-
+        open_embeds = [
+            build_dungeon_open_embed(item, opened_by="Auto-Detected In-Game")
+            for item in newly_opened
+        ]
         ping = "<@&1426021708866912419>"
-        sent = _dispatch_embed(bot_ref, ping, embed, None, logger)
+        sent = _dispatch_embed(bot_ref, ping, None, None, logger, embeds=open_embeds)
         if sent:
             for item in newly_opened:
                 set_system_metadata_value(db_path, f"auto_open_pinged_{item['dungeon_type']}", item["instance_id"])
