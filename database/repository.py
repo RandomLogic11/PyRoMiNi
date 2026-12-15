@@ -1115,6 +1115,25 @@ def link_alt_player_record(
     return True, "OK", dict(updated) if updated else dict(target_player)
 
 
+def unlink_alt_player_record(
+    conn: sqlite3.Connection,
+    pid_or_name: str,
+) -> Tuple[bool, str, Optional[Dict[str, Any]]]:
+    """Unlinks an alt character (is_alt = 1) by PID or Player Name."""
+    cursor = conn.cursor()
+    player = _find_player_in_db(cursor, pid_or_name.strip())
+    if not player:
+        return False, "ERR_PLAYER_NOT_FOUND", None
+    p_dict = dict(player)
+    if not p_dict.get("discord_id"):
+        return False, "ERR_NOT_LINKED", p_dict
+    if not int(p_dict.get("is_alt") or 0):
+        return False, "ERR_NOT_AN_ALT", p_dict
+    cursor.execute("UPDATE players SET discord_id = NULL, is_alt = 0 WHERE id = ?;", (p_dict["id"],))
+    conn.commit()
+    return True, "OK", p_dict
+
+
 def get_players_by_discord_id(
     conn: sqlite3.Connection,
     discord_id: str,

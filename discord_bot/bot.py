@@ -23,7 +23,12 @@ from database import (
     update_application_status,
     verify_and_link_player,
 )
-from database.repository import _find_player_in_db, unlink_player_record
+from database.repository import (
+    _find_player_in_db,
+    link_alt_player_record,
+    unlink_alt_player_record,
+    unlink_player_record,
+)
 
 PID_URL_RE = re.compile(r"(?:pid|id)=(\d+)", re.IGNORECASE)
 
@@ -609,6 +614,157 @@ def create_bot(
         )
         ok_emb.set_footer(text="HAVOC • PyRo")
         await interaction.response.send_message(embed=ok_emb, ephemeral=True)
+
+    # -------------------------------------------------------------
+    # /altlink — Link an additional in-game character to an already-linked Discord user
+    # -------------------------------------------------------------
+    @bot.tree.command(name="altlink", description="Link an alt character to an already-linked Discord account")
+    @app_commands.describe(
+        pid_or_name="In-game Player ID (PID), profile link, or Character Name of the alt",
+        user="Optional: Target Discord user (Defaults to yourself)",
+    )
+    async def altlink_cmd(
+        interaction: discord.Interaction,
+        pid_or_name: str,
+        user: Optional[discord.Member] = None,
+    ) -> None:
+        raw_input = pid_or_name.strip()
+        pid_match = PID_URL_RE.search(raw_input)
+        clean_target = pid_match.group(1) if pid_match else raw_input
+
+        target_discord_user = user if user else interaction.user
+        discord_id = str(target_discord_user.id)
+
+        with get_db_connection(config.database.db_path) as conn:
+            success, status_code, info = link_alt_player_record(
+                conn,
+                pid_or_name=clean_target,
+                discord_id=discord_id,
+            )
+
+        if success and info:
+            ok_emb = discord.Embed(
+                title="✅ Alt Character Linked!",
+                description=(
+                    f"Linked alt [**{info['player_name']}**](https://demonicscans.org/player.php?pid={info['pid'] or ''}) "
+                    f"(PID `#{info['pid'] or 'N/A'}`) to {target_discord_user.mention}."
+                ),
+                color=discord.Color.green(),
+            )
+            ok_emb.set_footer(text="HAVOC • PyRo")
+            await interaction.response.send_message(embed=ok_emb, ephemeral=True)
+        elif status_code == "ERR_NO_MAIN_ACCOUNT":
+            err_emb = discord.Embed(
+                title="⚠️ Main Account Required",
+                description=(
+                    f"{target_discord_user.mention} is not linked to any main account yet.\n"
+                    "Please link a main character first using `/link` before adding an alt."
+                ),
+                color=discord.Color.orange(),
+            )
+            err_emb.set_footer(text="HAVOC • PyRo")
+            await interaction.response.send_message(embed=err_emb, ephemeral=True)
+        elif status_code == "ERR_PLAYER_NOT_FOUND":
+            err_emb = discord.Embed(
+                title="❌ Player Not Found in Roster",
+                description=f"Could not find **`{clean_target}`** in the **HAVOC** guild roster.",
+                color=discord.Color.red(),
+            )
+            err_emb.set_footer(text="HAVOC • PyRo")
+            await interaction.response.send_message(embed=err_emb, ephemeral=True)
+        elif status_code in ("ERR_ALREADY_LINKED_TO_YOU", "ERR_TARGET_ALREADY_LINKED") and info:
+            warn_emb = discord.Embed(
+                title="⚠️ Character Already Linked",
+                description=(
+                    f"**{info['player_name']}** (PID `#{info['pid'] or 'N/A'}`) is already linked to <@{info['discord_id']}>."
+                ),
+                color=discord.Color.orange(),
+            )
+            warn_emb.set_footer(text="HAVOC • PyRo")
+            await interaction.response.send_message(embed=warn_emb, ephemeral=True)
+        else:
+            fail_emb = discord.Embed(
+                title="❌ Alt Link Failed",
+                description=f"Could not link `{clean_target}` (`{status_code}`).",
+                color=discord.Color.red(),
+            )
+            fail_emb.set_footer(text="HAVOC • PyRo")
+            await interaction.response.send_message(embed=fail_emb, ephemeral=True)
+
+    # -------------------------------------------------------------
+    # /altunlink — Unlink an alt character (Owner or Officer/Admin)
+    # -------------------------------------------------------------
+    @bot.tree.command(name="altunlink", description="Unlink an alt character by PID, profile link, or IGN")
+    @app_commands.describe(
+        pid_or_name="In-game Player ID (PID), profile link, or Character Name of the alt to unlink",
+    )
+    async def altunlink_cmd(
+        interaction: discord.Interaction,
+        pid_or_name: str,
+    ) -> None:
+        raw_input = pid_or_name.strip()
+        pid_match = PID_URL_RE.search(raw_input)
+        clean_target = pid_match.group(1) if pid_match else raw_input
+
+        with get_db_connection(config.database.db_path) as conn:
+            cur = conn.cursor()
+            found = _find_player_in_db(cur, clean_target)
+            if not found:
+                err_emb = discord.Embed(
+                    title="❌ Player Not Found",
+                    description=f"Could not find **`{clean_target}`** in the roster.",
+                    color=discord.Color.red(),
+                )
+                err_emb.set_footer(text="HAVOC • PyRo")
+                await interaction.response.send_message(embed=err_emb, ephemeral=True)
+                return
+
+            owner_did = str(found["discord_id"] or "").strip()
+            if owner_did and owner_did != str(interaction.user.id) and not _has_officer_access(interaction.user, config):
+                deny_emb = discord.Embed(
+                    title="⛔ Access Denied",
+                    description="You can only unlink your own alt characters (Officers/Admins can unlink any).",
+                    color=discord.Color.red(),
+                )
+                deny_emb.set_footer(text="HAVOC • PyRo")
+                await interaction.response.send_message(embed=deny_emb, ephemeral=True)
+                return
+
+            success, status_code, info = unlink_alt_player_record(conn, clean_target)
+
+        if success and info:
+            prev_did = str(info.get("discord_id") or "").strip()
+            prev_str = f"<@{prev_did}>" if prev_did.isdigit() else f"`{prev_did}`"
+            pid_val = info.get("pid") or "N/A"
+            ok_emb = discord.Embed(
+                title="🔓 Alt Unlinked",
+                description=(
+                    f"Unlinked alt [**{info['player_name']}**](https://demonicscans.org/player.php?pid={pid_val}) "
+                    f"(PID `#{pid_val}`) from {prev_str}."
+                ),
+                color=0xDC2626,
+            )
+            ok_emb.set_footer(text="HAVOC • PyRo")
+            await interaction.response.send_message(embed=ok_emb, ephemeral=True)
+        elif status_code == "ERR_NOT_AN_ALT" and info:
+            warn_emb = discord.Embed(
+                title="⚠️ Not an Alt Account",
+                description=(
+                    f"**{info['player_name']}** is a main account, not an alt. "
+                    "Officers can use `/unlink` to unlink a main account."
+                ),
+                color=discord.Color.orange(),
+            )
+            warn_emb.set_footer(text="HAVOC • PyRo")
+            await interaction.response.send_message(embed=warn_emb, ephemeral=True)
+        else:
+            err_emb = discord.Embed(
+                title="❌ Alt Unlink Failed",
+                description=f"Could not unlink `{clean_target}` (`{status_code}`).",
+                color=discord.Color.red(),
+            )
+            err_emb.set_footer(text="HAVOC • PyRo")
+            await interaction.response.send_message(embed=err_emb, ephemeral=True)
 
     # -------------------------------------------------------------
     # /applications — Embed Output (Admin/Officer)
