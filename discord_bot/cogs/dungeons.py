@@ -209,7 +209,6 @@ class DungeonsCog(commands.GroupCog, group_name="dungeons", group_description="M
             title="🔥 HAVOC Dungeon Call to Arms!",
             description="\n".join(lines),
             color=CHAOS_RED_COLOR,
-            timestamp=discord.utils.utcnow(),
         )
         if thumb:
             ping_emb.set_thumbnail(url=thumb)

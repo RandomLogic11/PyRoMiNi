@@ -398,7 +398,8 @@ def build_dungeon_open_embed(
     opened_by: str = "PyRo",
 ) -> discord.Embed:
     """Builds the HAVOC Chaos Dungeon Opening embed (hyperlinked, no redirect button)."""
-    display = open_res.get("display_name", open_res.get("dungeon_type", "Dungeon"))
+    dt = str(open_res.get("dungeon_type", "")).upper()
+    display = open_res.get("display_name", dt or "Dungeon")
     enter_url = open_res.get("enter_url") or "https://demonicscans.org/guild_dungeon.php"
     hp_mult = open_res.get("hp_multiplier", "1")
     hp_str = f"{hp_mult}x" if not str(hp_mult).endswith("x") else str(hp_mult)
@@ -406,17 +407,19 @@ def build_dungeon_open_embed(
     inst_id = open_res.get("instance_id", "N/A")
     img_url = open_res.get("image_url", "")
 
+    spec_lines = [f"• **HP Multiplier:** `{hp_str}`"]
+    if dt == "CD":
+        spec_lines.append(f"• **Difficulty:** `{diff_label}`")
+    spec_lines.append(f"• **Opened By:** {opened_by}")
+
     embed = discord.Embed(
         title=f"🔥 New {display} Dungeon Unleashed!",
         description=(
             f"⚔️ **[Enter the Dungeon]({enter_url})**\n\n"
             f"🩸 **Dungeon Specifications:**\n"
-            f"• **HP Multiplier:** `{hp_str}`\n"
-            f"• **Difficulty:** `{diff_label}`\n"
-            f"• **Opened By:** {opened_by}"
+            + "\n".join(spec_lines)
         ),
         color=0xDC2626,
-        timestamp=discord.utils.utcnow(),
     )
     if img_url:
         embed.set_thumbnail(url=img_url)
@@ -447,9 +450,14 @@ def build_combined_dungeon_open_embed(
         if thumb_url is None and res.get("image_url"):
             thumb_url = res.get("image_url")
 
+        if dt == "CD":
+            detail_line = f"• **HP Multiplier:** `{hp_str}` • **Difficulty:** `{diff_label}` • **Instance:** `#{inst_id}`"
+        else:
+            detail_line = f"• **HP Multiplier:** `{hp_str}` • **Instance:** `#{inst_id}`"
+
         sections.append(
             f"⚔️ **[{display} Dungeon ({dt})]({enter_url})**\n"
-            f"• **HP Multiplier:** `{hp_str}` • **Difficulty:** `{diff_label}` • **Instance:** `#{inst_id}`"
+            f"{detail_line}"
         )
 
     embed = discord.Embed(
@@ -459,7 +467,6 @@ def build_combined_dungeon_open_embed(
             + f"\n\n🩸 **Opened By:** {opened_by}"
         ),
         color=0xDC2626,
-        timestamp=discord.utils.utcnow(),
     )
     if thumb_url:
         embed.set_thumbnail(url=thumb_url)
@@ -558,7 +565,6 @@ def build_ffa_announcement_embed(
             f"{targets_text}"
         ),
         color=color,
-        timestamp=discord.utils.utcnow(),
     )
     if status.image_url:
         embed.set_thumbnail(url=status.image_url)
@@ -573,7 +579,7 @@ def build_boss_spawned_embed(
 ) -> Tuple[str, discord.Embed, Optional[discord.ui.View]]:
     """Generates the Boss Spawn alert when all preceding mobs/locations are cleared."""
     dt = status.dungeon_type
-    role_ping = ""
+    role_ping = "<@&1426021708866912419>"
 
     b_name = status.boss_name
     if dt == "ND":
@@ -590,7 +596,6 @@ def build_boss_spawned_embed(
         title=boss_title,
         description=description,
         color=0xDC2626,
-        timestamp=discord.utils.utcnow(),
     )
     if status.image_url:
         embed.set_thumbnail(url=status.image_url)

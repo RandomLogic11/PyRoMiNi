@@ -53,7 +53,6 @@ def build_application_embed(app: Any, title_prefix: str = "🔥 New HAVOC Applic
     embed = discord.Embed(
         title=title_prefix,
         color=0xDC2626,
-        timestamp=discord.utils.utcnow(),
     )
     embed.description = (
         f"🩸 **Applicant:** [**{app.player_name}**](https://demonicscans.org/player.php?pid={app.pid})\n"
