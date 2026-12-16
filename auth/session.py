@@ -334,6 +334,25 @@ class GuildSession:
                         "Session cookies ('demon'/'demontemp') are valid, but Cloudflare is intercepting the connection."
                     )
                 else:
+                    self._logger.warning(
+                        "HTTP %d Unauthorized fetching '%s'. Attempting session re-login...",
+                        response.status_code,
+                        full_url,
+                    )
+                    if self._login_with_env_credentials() or self._load_fallback_cookies_from_db():
+                        retry_resp = self._session.get(
+                            full_url,
+                            params=params,
+                            headers=headers,
+                            timeout=req_timeout,
+                            verify=False,
+                        )
+                        if retry_resp.status_code == 200:
+                            self._logger.info(
+                                "Successfully fetched '%s' on re-login retry (Status %d, %d bytes).",
+                                full_url, retry_resp.status_code, len(retry_resp.text),
+                            )
+                            return retry_resp.text
                     self._logger.error(
                         "HTTP %d Unauthorized fetching '%s'. Game session cookie ('demon'/'demontemp') may be expired.",
                         response.status_code,
@@ -370,7 +389,13 @@ class GuildSession:
                     full_url,
                 )
                 if self._login_with_env_credentials() or self._load_fallback_cookies_from_db():
-                    retry_resp = self._session.get(full_url, timeout=req_timeout)
+                    retry_resp = self._session.get(
+                        full_url,
+                        params=params,
+                        headers=headers,
+                        timeout=req_timeout,
+                        verify=False,
+                    )
                     retry_clean = retry_resp.text.strip().lower()
                     retry_unauth = (
                         ("access denied" in retry_clean and len(retry_clean) < 100)
@@ -456,8 +481,19 @@ class GuildSession:
             )
 
             if response.status_code in (401, 403):
-                self._logger.error("HTTP %d Unauthorized posting to '%s'.", response.status_code, full_url)
-                raise SessionExpiredError(f"Session expired or unauthorized (HTTP {response.status_code}).")
+                self._logger.warning("HTTP %d Unauthorized posting to '%s'. Attempting re-login...", response.status_code, full_url)
+                if self._login_with_env_credentials() or self._load_fallback_cookies_from_db():
+                    response = self._session.post(
+                        full_url,
+                        data=data,
+                        json=json,
+                        headers=headers,
+                        timeout=req_timeout,
+                        verify=False,
+                    )
+                if response.status_code in (401, 403):
+                    self._logger.error("HTTP %d Unauthorized posting to '%s'.", response.status_code, full_url)
+                    raise SessionExpiredError(f"Session expired or unauthorized (HTTP {response.status_code}).")
 
             if response.status_code >= 500:
                 self._logger.error("HTTP %d server error posting to '%s'.", response.status_code, full_url)

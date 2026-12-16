@@ -1056,20 +1056,24 @@ def run_cd_boss_spawn_30m_monitor_job(bot_ref: Any, db_path: str, logger: loggin
 
     logger.info("⏰ [30m CD Boss Monitor] Checking if Node 14 (CDB) has unlocked...")
     try:
+        from crawler.pipeline import get_currently_open_dungeon_instances
+        from database import get_system_metadata_value, set_system_metadata_value
+
         cfg = load_config()
         with GuildSession(cfg, logger) as s:
-            active_ids = get_active_dungeon_instance_ids(s, logger)
-            cd_id = active_ids.get("CD")
-            if not cd_id:
+            open_ids = get_currently_open_dungeon_instances(s, logger)
+            cd_id = open_ids.get("CD", "").strip()
+            if not cd_id or get_system_metadata_value(db_path, "boss_spawn_pinged_CD") == cd_id:
                 return
 
             status = get_cd_boss_ffa_status(s, cd_id, logger)
-            if status.boss_spawned:
+            if status.boss_spawned and not status.boss_cleared:
                 logger.info("🔥 CD Node 14 has unlocked! Announcing CDB spawn...")
                 delete_previous_ffa_msg(bot_ref, db_path, "mob", "CD", logger)
                 ping, embed, view = build_boss_spawned_embed(status)
                 _dispatch_embed(bot_ref, ping, embed, view, logger)
                 set_ffa_flag(db_path, "cd_boss_spawn_announced")
+                set_system_metadata_value(db_path, "boss_spawn_pinged_CD", cd_id)
     except Exception as err:
         logger.error("❌ Error in run_cd_boss_spawn_30m_monitor_job: %s", err)
 

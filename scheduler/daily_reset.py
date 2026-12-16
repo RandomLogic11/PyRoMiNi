@@ -679,11 +679,11 @@ def start_daily_scheduler(db_path: str, logger: logging.Logger) -> BackgroundSch
     )
 
     # 4. Every 2 minutes (from daily open time): Auto-ping opened dungeons
-    from datetime import datetime as _dt
+    from datetime import datetime as _dt, timedelta as _td
     _scheduler.add_job(
         func=lambda: run_dungeon_open_2m_monitor_job(_bot_ref, db_path, logger),
         trigger=IntervalTrigger(minutes=2),
-        next_run_time=_dt.now(),
+        next_run_time=_dt.now() + _td(seconds=20),
         id="havoc_dungeon_open_2m_monitor",
         name="Dungeon Open Auto-Ping Monitor (Every 2m)",
         replace_existing=True,

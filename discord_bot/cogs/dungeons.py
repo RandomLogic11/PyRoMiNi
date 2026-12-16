@@ -9,7 +9,7 @@ Implements `/dungeons` with subcommands:
 import asyncio
 from datetime import datetime
 import logging
-from typing import List, Optional
+from typing import Any, List, Optional
 import zoneinfo
 
 import discord

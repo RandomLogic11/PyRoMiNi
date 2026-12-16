@@ -245,7 +245,7 @@ def load_config(config_path: str = "config.yaml", env_path: str = ".env") -> Con
 
     db_path = os.getenv(
         "DATABASE_PATH",
-        os.getenv("DB_PATH", str(raw_db.get("db_path", "data/ishmael.db"))),
+        os.getenv("DB_PATH", str(raw_db.get("db_path", "data/pyro.db"))),
     ).strip()
 
     discord_enabled = bool(raw_discord.get("enabled", True))
