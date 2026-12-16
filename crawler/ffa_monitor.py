@@ -1075,14 +1075,23 @@ def run_cd_boss_spawn_30m_monitor_job(bot_ref: Any, db_path: str, logger: loggin
 
 
 def run_boss_spawn_10m_monitor_job(bot_ref: Any, db_path: str, logger: logging.Logger) -> None:
-    """10-minute monitor checking for HDB and CDB spawns and pinging role 1426021708866912419."""
+    """10-minute monitor checking for HDB and CDB spawns on currently open instances only."""
     try:
+        from crawler.pipeline import get_currently_open_dungeon_instances
+        from database import get_system_metadata_value, set_system_metadata_value
+
         cfg = load_config()
         with GuildSession(cfg, logger) as s:
-            active_ids = get_active_dungeon_instance_ids(s, logger)
+            open_ids = get_currently_open_dungeon_instances(s, logger)
+            if not open_ids:
+                return
 
-            hd_id = active_ids.get("HD")
-            if hd_id and not is_ffa_flag_set(db_path, "hd_boss_spawn_announced"):
+            hd_id = open_ids.get("HD", "").strip()
+            if (
+                hd_id
+                and not is_ffa_flag_set(db_path, "hd_boss_spawn_announced")
+                and get_system_metadata_value(db_path, "boss_spawn_pinged_HD") != hd_id
+            ):
                 hd_status = get_hd_minis_ffa_status(s, hd_id, logger)
                 if hd_status.is_cleared and not hd_status.boss_cleared:
                     logger.info("🔥 HD Minis cleared! Announcing HDB spawn...")
@@ -1090,9 +1099,14 @@ def run_boss_spawn_10m_monitor_job(bot_ref: Any, db_path: str, logger: logging.L
                     ping, embed, view = build_boss_spawned_embed(hd_status)
                     _dispatch_embed(bot_ref, ping, embed, view, logger)
                     set_ffa_flag(db_path, "hd_boss_spawn_announced")
+                    set_system_metadata_value(db_path, "boss_spawn_pinged_HD", hd_id)
 
-            cd_id = active_ids.get("CD")
-            if cd_id and not is_ffa_flag_set(db_path, "cd_boss_spawn_announced"):
+            cd_id = open_ids.get("CD", "").strip()
+            if (
+                cd_id
+                and not is_ffa_flag_set(db_path, "cd_boss_spawn_announced")
+                and get_system_metadata_value(db_path, "boss_spawn_pinged_CD") != cd_id
+            ):
                 cd_status = get_cd_boss_ffa_status(s, cd_id, logger)
                 if cd_status.boss_spawned and not cd_status.boss_cleared:
                     logger.info("🔥 CD Node 14 unlocked! Announcing CDB spawn...")
@@ -1100,6 +1114,7 @@ def run_boss_spawn_10m_monitor_job(bot_ref: Any, db_path: str, logger: logging.L
                     ping, embed, view = build_boss_spawned_embed(cd_status)
                     _dispatch_embed(bot_ref, ping, embed, view, logger)
                     set_ffa_flag(db_path, "cd_boss_spawn_announced")
+                    set_system_metadata_value(db_path, "boss_spawn_pinged_CD", cd_id)
     except Exception as err:
         logger.error("❌ Error in run_boss_spawn_10m_monitor_job: %s", err)
 
