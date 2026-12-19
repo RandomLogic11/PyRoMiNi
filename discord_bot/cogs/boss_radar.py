@@ -523,38 +523,32 @@ class BossRadarCog(commands.Cog):
         w3_role = str(getattr(self.config.discord, "radar_wave3_ping_role_id", "1448599370210476053")).strip()
         oly_role = str(getattr(self.config.discord, "radar_olympus_ping_role_id", "1502750493548740708")).strip()
 
+        w3_newly_up = False
+        oly_newly_up = False
         for bk, info in live_bosses.items():
             is_now_up = bool(info.get("is_alive"))
             was_up = bool(self._prev_alive.get(bk, False))
             if not (is_now_up and not was_up):
                 continue
+            if bk in wave3_keys:
+                w3_newly_up = True
+            else:
+                oly_newly_up = True
 
-            short = info.get("short", bk)
-            mid = str(info.get("monster_id") or "").strip()
-            death_ts = int(info.get("death_ts") or 0)
-            link = f"[⚔️ Fight {short}](https://demonicscans.org/battle.php?id={mid})" if mid else f"**{short}**"
-            desc = f"{link} has spawned!"
-            if death_ts > 0:
-                desc += f" — dies <t:{death_ts}:R> (at <t:{death_ts}:t>)"
-
-            is_w3 = bk in wave3_keys
-            target_chan = wave3_channel if is_w3 else olympus_channel
-            role_id = w3_role if is_w3 else oly_role
-            if not target_chan:
-                continue
-
-            ping_txt = f"<@&{role_id}>" if role_id.isdigit() else ""
-            alert_emb = discord.Embed(
-                title=f"{'🐉' if is_w3 else '⚡'} {short} has Spawned!",
-                description=desc,
-                color=0xDC2626,
-            )
-            alert_emb.set_footer(text="HAVOC • Agents of Chaos • Boss Radar")
+        # Send ONE plain-text role ping per section (matching Ishmael), no per-boss embeds
+        if w3_newly_up and wave3_channel and w3_role.isdigit():
             try:
-                await target_chan.send(content=ping_txt or None, embed=alert_emb)
-                self.logger.info("📢 Boss spawn ping sent for %s to #%s", short, getattr(target_chan, "name", target_chan.id))
+                await wave3_channel.send(content=f"<@&{w3_role}>")
+                self.logger.info("📢 Wave 3 spawn role ping sent to #%s", getattr(wave3_channel, "name", wave3_channel.id))
             except Exception as send_err:
-                self.logger.warning("Failed to send spawn ping for %s: %s", short, send_err)
+                self.logger.warning("Failed to send Wave 3 spawn ping: %s", send_err)
+
+        if oly_newly_up and olympus_channel and oly_role.isdigit():
+            try:
+                await olympus_channel.send(content=f"<@&{oly_role}>")
+                self.logger.info("📢 Olympus spawn role ping sent to #%s", getattr(olympus_channel, "name", olympus_channel.id))
+            except Exception as send_err:
+                self.logger.warning("Failed to send Olympus spawn ping: %s", send_err)
 
         self._prev_alive = current_alive
 
