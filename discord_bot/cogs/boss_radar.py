@@ -432,6 +432,7 @@ class BossRadarCog(commands.Cog):
         self.logger = logger
         self._radar_task: Optional[asyncio.Task[Any]] = None
         self._radar_msg_ids: Dict[str, int] = {}
+        self._prev_alive: Optional[Dict[str, bool]] = None
 
     async def cog_load(self) -> None:
         self._radar_task = asyncio.create_task(self._radar_loop())
@@ -440,43 +441,36 @@ class BossRadarCog(commands.Cog):
         if self._radar_task and not self._radar_task.done():
             self._radar_task.cancel()
 
-    async def refresh_radar_now(self, target_channel_id: Optional[int] = None) -> Optional[discord.Message]:
-        """Builds and posts/updates the 2 Boss Radar embeds (Wave 3 & Olympus) in the target channel."""
-        chan_id = target_channel_id
-        if not chan_id:
-            raw_cid = str(getattr(self.config.discord, "radar_channel_id", "")).strip()
-            if not raw_cid.isdigit():
-                return None
-            chan_id = int(raw_cid)
-
-        channel = self.bot.get_channel(chan_id)
+    async def _fetch_text_channel(self, raw_cid: str) -> Optional[discord.TextChannel]:
+        cid_s = str(raw_cid or "").strip()
+        if not cid_s.isdigit():
+            return None
+        cid = int(cid_s)
+        channel = self.bot.get_channel(cid)
         if not channel:
             try:
-                channel = await self.bot.fetch_channel(chan_id)
+                channel = await self.bot.fetch_channel(cid)
             except Exception as exc:
-                self.logger.warning("⚠️ Boss Radar channel %s inaccessible: %s", chan_id, exc)
+                self.logger.warning("⚠️ Boss Radar channel %s inaccessible: %s", cid, exc)
                 return None
+        return channel if isinstance(channel, discord.TextChannel) else None
 
-        if not isinstance(channel, discord.TextChannel):
-            return None
+    async def _upsert_radar_embed(
+        self,
+        channel: discord.TextChannel,
+        key: str,
+        title_marker: str,
+        emb: discord.Embed,
+    ) -> Optional[discord.Message]:
+        target_msg: Optional[discord.Message] = None
+        mid = self._radar_msg_ids.get(key)
+        if mid:
+            try:
+                target_msg = await channel.fetch_message(mid)
+            except Exception:
+                self._radar_msg_ids.pop(key, None)
 
-        embeds, _, _, _ = await build_boss_radar_embeds(self.config, self.logger)
-        keys = ("wave3", "olympus")
-        title_markers = (
-            "Veyra Boss Radar • Wave 3 Bosses",
-            "Veyra Boss Radar • Olympus Bosses",
-        )
-
-        found_msgs: Dict[str, discord.Message] = {}
-        for k in keys:
-            mid = self._radar_msg_ids.get(k)
-            if mid:
-                try:
-                    found_msgs[k] = await channel.fetch_message(mid)
-                except Exception:
-                    self._radar_msg_ids.pop(k, None)
-
-        if len(found_msgs) < 2:
+        if not target_msg:
             try:
                 async for msg in channel.history(limit=30):
                     if msg.author != self.bot.user or not msg.embeds:
@@ -488,46 +482,114 @@ class BossRadarCog(commands.Cog):
                         except Exception:
                             pass
                         continue
-                    for k, marker in zip(keys, title_markers):
-                        if marker in t and k not in found_msgs:
-                            found_msgs[k] = msg
-                            self._radar_msg_ids[k] = msg.id
+                    if title_marker in t:
+                        target_msg = msg
+                        self._radar_msg_ids[key] = msg.id
+                        break
             except Exception as hist_err:
                 self.logger.debug("Radar history lookup note: %s", hist_err)
 
+        if target_msg:
+            age_secs = (datetime.now(timezone.utc) - target_msg.created_at).total_seconds()
+            if age_secs > 86400:
+                try:
+                    await target_msg.delete()
+                except Exception:
+                    pass
+                target_msg = None
+                self._radar_msg_ids.pop(key, None)
+
+        if target_msg:
+            await target_msg.edit(embed=emb)
+            return target_msg
+
+        sent = await channel.send(embed=emb)
+        self._radar_msg_ids[key] = sent.id
+        return sent
+
+    async def _dispatch_spawn_alerts(
+        self,
+        live_bosses: Dict[str, Dict[str, Any]],
+        wave3_channel: Optional[discord.TextChannel],
+        olympus_channel: Optional[discord.TextChannel],
+    ) -> None:
+        current_alive = {k: bool(v.get("is_alive")) for k, v in live_bosses.items()}
+        if self._prev_alive is None:
+            # Seed silently on first scan after startup to avoid restart ping spam
+            self._prev_alive = current_alive
+            return
+
+        wave3_keys = {"baron_drakzareth", "general_skarn", "general_vessir", "general_hrazz"}
+        w3_role = str(getattr(self.config.discord, "radar_wave3_ping_role_id", "1448599370210476053")).strip()
+        oly_role = str(getattr(self.config.discord, "radar_olympus_ping_role_id", "1502750493548740708")).strip()
+
+        for bk, info in live_bosses.items():
+            is_now_up = bool(info.get("is_alive"))
+            was_up = bool(self._prev_alive.get(bk, False))
+            if not (is_now_up and not was_up):
+                continue
+
+            short = info.get("short", bk)
+            mid = str(info.get("monster_id") or "").strip()
+            death_ts = int(info.get("death_ts") or 0)
+            link = f"[⚔️ Fight {short}](https://demonicscans.org/battle.php?id={mid})" if mid else f"**{short}**"
+            desc = f"{link} has spawned!"
+            if death_ts > 0:
+                desc += f" — dies <t:{death_ts}:R> (at <t:{death_ts}:t>)"
+
+            is_w3 = bk in wave3_keys
+            target_chan = wave3_channel if is_w3 else olympus_channel
+            role_id = w3_role if is_w3 else oly_role
+            if not target_chan:
+                continue
+
+            ping_txt = f"<@&{role_id}>" if role_id.isdigit() else ""
+            alert_emb = discord.Embed(
+                title=f"{'🐉' if is_w3 else '⚡'} {short} has Spawned!",
+                description=desc,
+                color=0xDC2626,
+            )
+            alert_emb.set_footer(text="HAVOC • Agents of Chaos • Boss Radar")
+            try:
+                await target_chan.send(content=ping_txt or None, embed=alert_emb)
+                self.logger.info("📢 Boss spawn ping sent for %s to #%s", short, getattr(target_chan, "name", target_chan.id))
+            except Exception as send_err:
+                self.logger.warning("Failed to send spawn ping for %s: %s", short, send_err)
+
+        self._prev_alive = current_alive
+
+    async def refresh_radar_now(self, target_channel_id: Optional[int] = None) -> Optional[discord.Message]:
+        """Builds and posts/updates Wave 3 & Olympus Boss Radar embeds in their configured channels."""
+        if target_channel_id:
+            w3_chan = await self._fetch_text_channel(str(target_channel_id))
+            oly_chan = w3_chan
+        else:
+            fallback_cid = str(getattr(self.config.discord, "radar_channel_id", "")).strip()
+            w3_raw = str(getattr(self.config.discord, "radar_wave3_channel_id", "") or fallback_cid).strip()
+            oly_raw = str(getattr(self.config.discord, "radar_olympus_channel_id", "") or fallback_cid).strip()
+            w3_chan = await self._fetch_text_channel(w3_raw)
+            oly_chan = await self._fetch_text_channel(oly_raw)
+
+        if not w3_chan and not oly_chan:
+            return None
+
+        embeds, _, _, live_bosses = await build_boss_radar_embeds(self.config, self.logger)
+        wave3_embed, olympus_embed = embeds[0], embeds[1]
+
         last_sent: Optional[discord.Message] = None
-        for k, emb in zip(keys, embeds):
-            target_msg = found_msgs.get(k)
-            if target_msg:
-                age_secs = (datetime.now(timezone.utc) - target_msg.created_at).total_seconds()
-                if age_secs > 86400:
-                    try:
-                        await target_msg.delete()
-                    except Exception:
-                        pass
-                    target_msg = None
-                    self._radar_msg_ids.pop(k, None)
+        if w3_chan:
+            last_sent = await self._upsert_radar_embed(w3_chan, "wave3", "Veyra Boss Radar • Wave 3 Bosses", wave3_embed)
+        if oly_chan:
+            last_sent = await self._upsert_radar_embed(oly_chan, "olympus", "Veyra Boss Radar • Olympus Bosses", olympus_embed)
 
-            if target_msg:
-                await target_msg.edit(embed=emb)
-                last_sent = target_msg
-            else:
-                sent = await channel.send(embed=emb)
-                self._radar_msg_ids[k] = sent.id
-                last_sent = sent
-
+        await self._dispatch_spawn_alerts(live_bosses, w3_chan, oly_chan)
         return last_sent
 
     async def _radar_loop(self) -> None:
         await self.bot.wait_until_ready()
         while not self.bot.is_closed():
             try:
-                raw_cid = str(getattr(self.config.discord, "radar_channel_id", "")).strip()
-                if not raw_cid.isdigit():
-                    await asyncio.sleep(60)
-                    continue
-
-                await self.refresh_radar_now(int(raw_cid))
+                await self.refresh_radar_now()
                 now = int(time.time())
                 future_events = [t for t in get_upcoming_wave_milestones(now) if t > now]
                 sleep_secs = max(30, min(900, min(future_events) - now)) if future_events else 300

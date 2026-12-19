@@ -103,6 +103,10 @@ class DiscordConfig:
     applications_check_interval_seconds: int = 300
     colosseum_channel_id: str = ""
     radar_channel_id: str = ""
+    radar_wave3_channel_id: str = ""
+    radar_wave3_ping_role_id: str = ""
+    radar_olympus_channel_id: str = ""
+    radar_olympus_ping_role_id: str = ""
     dungeon_channel_id: str = ""
 
 
@@ -306,6 +310,22 @@ def load_config(config_path: str = "config.yaml", env_path: str = ".env") -> Con
         "DISCORD_RADAR_CHANNEL_ID",
         str(raw_discord.get("radar_channel_id", "")),
     ).strip()
+    radar_wave3_channel_id = os.getenv(
+        "DISCORD_RADAR_WAVE3_CHANNEL_ID",
+        str(raw_discord.get("radar_wave3_channel_id", "")),
+    ).strip()
+    radar_wave3_ping_role_id = os.getenv(
+        "DISCORD_RADAR_WAVE3_PING_ROLE_ID",
+        str(raw_discord.get("radar_wave3_ping_role_id", "")),
+    ).strip()
+    radar_olympus_channel_id = os.getenv(
+        "DISCORD_RADAR_OLYMPUS_CHANNEL_ID",
+        str(raw_discord.get("radar_olympus_channel_id", "")),
+    ).strip()
+    radar_olympus_ping_role_id = os.getenv(
+        "DISCORD_RADAR_OLYMPUS_PING_ROLE_ID",
+        str(raw_discord.get("radar_olympus_ping_role_id", "")),
+    ).strip()
     dungeon_channel_id = os.getenv(
         "DISCORD_DUNGEON_CHANNEL_ID",
         str(raw_discord.get("dungeon_channel_id", "")),
@@ -381,6 +401,10 @@ def load_config(config_path: str = "config.yaml", env_path: str = ".env") -> Con
         applications_check_interval_seconds=applications_check_interval_seconds,
         colosseum_channel_id=colosseum_channel_id,
         radar_channel_id=radar_channel_id,
+        radar_wave3_channel_id=radar_wave3_channel_id,
+        radar_wave3_ping_role_id=radar_wave3_ping_role_id,
+        radar_olympus_channel_id=radar_olympus_channel_id,
+        radar_olympus_ping_role_id=radar_olympus_ping_role_id,
         dungeon_channel_id=dungeon_channel_id,
     )
 

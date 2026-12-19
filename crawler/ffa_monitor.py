@@ -856,6 +856,9 @@ def run_hd_boss_ffa_job(bot_ref: Any, db_path: str, logger: logging.Logger) -> N
                 return
 
             status = get_hd_boss_ffa_status(s, hd_id, logger)
+            if not status.boss_spawned:
+                logger.info("ℹ️ HDB (Khaal) has not spawned yet. Skipping HDB FFA ping.")
+                return
             set_ffa_flag(db_path, "hd_boss_ffa_announced")
             if status.boss_cleared:
                 logger.info("ℹ️ HD Boss is already cleared today. Skipping 10:00 PM FFA ping.")
@@ -914,6 +917,9 @@ def run_cd_boss_ffa_job(bot_ref: Any, db_path: str, logger: logging.Logger) -> N
                 return
 
             status = get_cd_boss_ffa_status(s, cd_id, logger)
+            if not status.boss_spawned:
+                logger.info("ℹ️ CDB has not spawned yet. Skipping CDB FFA ping.")
+                return
             set_ffa_flag(db_path, "cd_boss_ffa_announced")
             if status.boss_cleared:
                 logger.info("ℹ️ CD Boss is already cleared today. Skipping 11:00 PM FFA ping.")

@@ -128,11 +128,12 @@ def run_hd_minis_evaluation(
     with get_db_connection(db_path) as conn:
         cursor = conn.cursor()
 
-        # Query all HD mobs ordered by mob_id ascending
-        cursor.execute("SELECT mob_id, mob_name FROM mobs WHERE dungeon_type = 'HD' ORDER BY mob_id ASC;")
+        # Query HD mini-bosses (exclude Khaal / HDB)
+        cursor.execute(
+            "SELECT mob_id, mob_name FROM mobs WHERE dungeon_type = 'HD' AND LOWER(mob_name) NOT LIKE '%khaal%' ORDER BY mob_id ASC;"
+        )
         all_mobs = cursor.fetchall()
 
-        # Normal mobs are the first 4 mobs
         mini_mobs = all_mobs[:4] if len(all_mobs) >= 4 else all_mobs
         mini_mob_ids = [m["mob_id"] for m in mini_mobs]
 
@@ -268,19 +269,23 @@ def run_hd_boss_evaluation(
     with get_db_connection(db_path) as conn:
         cursor = conn.cursor()
 
-        # Query all HD mobs ordered by mob_id ascending
-        cursor.execute("SELECT mob_id, mob_name FROM mobs WHERE dungeon_type = 'HD' ORDER BY mob_id ASC;")
-        all_mobs = cursor.fetchall()
+        # HDB is strictly Khaal — never fall back to Drazhul or another mini-boss
+        cursor.execute(
+            "SELECT mob_id, mob_name FROM mobs WHERE dungeon_type = 'HD' AND LOWER(mob_name) LIKE '%khaal%' ORDER BY mob_id DESC LIMIT 1;"
+        )
+        boss_mob = cursor.fetchone()
 
-        if not all_mobs:
-            logger.warning("No HD Mobs found in database.")
-            embed = discord.Embed(title="👑 Hard Dungeon Final Boss (HDB) — Strike Report", description="No HD Boss data available.", color=0xE74C3C)
+        if not boss_mob:
+            logger.info("ℹ️ HDB (Khaal) has not spawned yet; skipping HDB strike evaluation.")
+            embed = discord.Embed(
+                title="💀 Hard Dungeon Final Boss (HDB) — Cap Report",
+                description="⏳ **Evaluation Skipped:** **Khaal** (HDB) has not spawned yet.",
+                color=CHAOS_RED_COLOR,
+            )
             embed.set_thumbnail(url=HD_IMAGE_URL)
-            embed.set_footer(text="Ishmael HDB Strike Tracker • Total Offenders: 0")
+            embed.set_footer(text="HAVOC • Agents of Chaos • HDB Strike Tracker")
             return 0, embed, []
 
-        # Final Boss is the 5th mob (or last mob in HD)
-        boss_mob = all_mobs[-1]
         boss_mob_id = boss_mob["mob_id"]
         boss_mob_name = boss_mob["mob_name"]
 

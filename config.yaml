@@ -27,9 +27,13 @@ discord:
   guild_id: "1424021185724813313"
   linking_channel_id: "1425795941394415666"       # #player-id
   applications_channel_id: "1580124833130352720"  # Applications & unlinked report channel
-  radar_channel_id: "1580124833130352720"         # Boss Radar embed channel
-  strike_channel_id: "1580124833130352720"        # Strike cap reports channel
-  dungeon_channel_id: "1580124833130352720"       # Dungeon open & FFA announcements
+  radar_channel_id: "1502750493548740708"         # Legacy fallback / Wave 3 Radar
+  radar_wave3_channel_id: "1502750493548740708"   # Wave 3 (Gens & Baron) Boss Radar
+  radar_wave3_ping_role_id: "1448599370210476053" # Ping role for Wave 3 spawns
+  radar_olympus_channel_id: "1471203893793784077" # Olympus (incl. Old Poseidon) Boss Radar
+  radar_olympus_ping_role_id: "1502750493548740708" # Ping role for Olympus spawns
+  strike_channel_id: "1431133912582848542"        # Strike cap reports channel
+  dungeon_channel_id: "1426871280870887474"       # Dungeon open, FFA & boss spawn announcements
   harbor_channel_id: ""
   spirit_realm_channel_id: ""
   enable_members_intent: true                     # Enabled for member lookup & linking
