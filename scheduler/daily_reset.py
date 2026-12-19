@@ -350,18 +350,16 @@ def run_fine_escalation_monitor_job(db_path: str, logger: logging.Logger) -> Non
 
 
 def run_applications_scan_job(db_path: str, logger: logging.Logger) -> None:
-    """Scheduled task executed every 5 minutes to scan for new guild applications.
-    If applicant has 'SPIRITZ' in message, auto-accepts them in-game and notifies officers.
-    Otherwise dispatches manual interactive Accept/Reject card to #applications.
+    """Scheduled task executed every 30 minutes to scan for new guild applications.
+    Dispatches interactive Accept/Reject card to applications_channel_id for new apps only.
     """
     if _skip_if_feature_disabled(db_path, FEATURE_APPLICATIONS_SCAN, "Guild Applications Scanner", logger):
         return
     try:
         from auth import GuildSession
         from core import load_config
-        from crawler.applications import crawl_guild_applications, submit_application_action
-        from crawler import crawl_guild_roster
-        from database import get_db_connection, save_guild_application, update_application_status
+        from crawler.applications import crawl_guild_applications
+        from database import get_db_connection, save_guild_application
 
         config = load_config()
         with GuildSession(config, logger) as session:
@@ -371,66 +369,28 @@ def run_applications_scan_job(db_path: str, logger: logging.Logger) -> None:
             return
 
         loop = _get_bot_loop()
-        accepted_any = False
 
         with get_db_connection(db_path) as conn:
             for a in apps:
-                msg_upper = (a.message or "").upper()
-                if "SPIRITZ" in msg_upper:
-                    logger.info("🔑 SPIRITZ detected in application #%s (%s)! Auto-accepting in-game...", a.app_id, a.player_name)
-                    with GuildSession(config, logger) as session:
-                        submit_application_action(session, a.app_id, "accept", logger)
-
-                    is_new = save_guild_application(
-                        conn,
-                        app_id=a.app_id,
-                        pid=a.pid,
-                        player_name=a.player_name,
-                        message=a.message,
-                        avatar_url=a.avatar_url,
-                        applied_at=a.applied_at,
+                is_new = save_guild_application(
+                    conn,
+                    app_id=a.app_id,
+                    pid=a.pid,
+                    player_name=a.player_name,
+                    message=a.message,
+                    avatar_url=a.avatar_url,
+                    applied_at=a.applied_at,
+                )
+                if is_new and _bot_ref and hasattr(_bot_ref, "dispatch_application_announcement") and loop:
+                    import asyncio
+                    fut = asyncio.run_coroutine_threadsafe(
+                        _bot_ref.dispatch_application_announcement(a),
+                        loop,
                     )
-                    update_application_status(conn, a.app_id, "accepted")
-                    accepted_any = True
-
-                    if _bot_ref and hasattr(_bot_ref, "dispatch_auto_accepted_application") and loop:
-                        import asyncio
-                        fut = asyncio.run_coroutine_threadsafe(
-                            _bot_ref.dispatch_auto_accepted_application(a),
-                            loop,
-                        )
-                        try:
-                            fut.result(timeout=10)
-                        except Exception as d_err:
-                            logger.error("Failed to dispatch auto-accepted application embed: %s", d_err)
-                else:
-                    is_new = save_guild_application(
-                        conn,
-                        app_id=a.app_id,
-                        pid=a.pid,
-                        player_name=a.player_name,
-                        message=a.message,
-                        avatar_url=a.avatar_url,
-                        applied_at=a.applied_at,
-                    )
-                    if is_new and _bot_ref and hasattr(_bot_ref, "dispatch_application_announcement") and loop:
-                        import asyncio
-                        fut = asyncio.run_coroutine_threadsafe(
-                            _bot_ref.dispatch_application_announcement(a),
-                            loop,
-                        )
-                        try:
-                            fut.result(timeout=10)
-                        except Exception as d_err:
-                            logger.error("Failed to dispatch manual application card: %s", d_err)
-
-        if accepted_any:
-            logger.info("🔄 Running immediate roster sync following auto-accepted member...")
-            try:
-                with GuildSession(config, logger) as session:
-                    crawl_guild_roster(session, db_path, logger)
-            except Exception as sync_err:
-                logger.warning("Roster sync note after auto-accept: %s", sync_err)
+                    try:
+                        fut.result(timeout=10)
+                    except Exception as d_err:
+                        logger.error("Failed to dispatch manual application card: %s", d_err)
 
     except Exception as err:
         logger.error("❌ [Applications Scheduler] Auto-scan job failed: %s", err)
@@ -686,6 +646,16 @@ def start_daily_scheduler(db_path: str, logger: logging.Logger) -> BackgroundSch
         next_run_time=_dt.now() + _td(seconds=20),
         id="havoc_dungeon_open_2m_monitor",
         name="Dungeon Open Auto-Ping Monitor (Every 2m)",
+        replace_existing=True,
+    )
+
+    # 5. Every 30 minutes: Scan for new guild applications and post to #applications
+    _scheduler.add_job(
+        func=run_applications_scan_job,
+        trigger=IntervalTrigger(minutes=30),
+        args=[db_path, logger],
+        id="havoc_applications_30m_scan",
+        name="Guild Applications Monitor (Every 30m)",
         replace_existing=True,
     )
 
