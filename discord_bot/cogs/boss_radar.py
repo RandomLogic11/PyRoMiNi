@@ -121,19 +121,19 @@ _LAST_KNOWN_SPAWNS: Dict[str, int] = {}
 
 
 def is_general_baron_phase2(now_ts: Optional[int] = None) -> bool:
-    """Returns True when Baron & Generals are in Phase 2 (05:00-11:01 AM or 05:00-11:01 PM IST)."""
+    """Returns True when Baron & Generals are in Phase 2 (05:01-11:01 AM or 05:01-11:01 PM IST)."""
     ts = now_ts if now_ts is not None else int(time.time())
     dt_ist = datetime.fromtimestamp(ts, tz=IST_TZ)
     mins = dt_ist.hour * 60 + dt_ist.minute
-    return (5 * 60 <= mins < 11 * 60 + 2) or (17 * 60 <= mins < 23 * 60 + 2)
+    return (5 * 60 + 1 <= mins < 11 * 60 + 2) or (17 * 60 + 1 <= mins < 23 * 60 + 2)
 
 
 def get_upcoming_wave_milestones(now_ts: Optional[int] = None) -> List[int]:
-    """Returns upcoming IST boundary timestamps (00:01, 05:00, 11:01, 12:01, 17:00, 23:01)."""
+    """Returns upcoming IST spawn/phase boundary timestamps (00:01, 05:01, 11:01, 12:01, 17:01, 23:01)."""
     ts = now_ts if now_ts is not None else int(time.time())
     dt_ist = datetime.fromtimestamp(ts, tz=IST_TZ)
     day_start = dt_ist.replace(hour=0, minute=0, second=0, microsecond=0)
-    boundaries = [(0, 1), (5, 0), (11, 1), (12, 1), (17, 0), (23, 1)]
+    boundaries = [(0, 1), (5, 1), (11, 1), (12, 1), (17, 1), (23, 1)]
     upcoming: List[int] = []
     for day_offset in (0, 1):
         base = day_start + timedelta(days=day_offset)
@@ -586,7 +586,7 @@ class BossRadarCog(commands.Cog):
                 await self.refresh_radar_now()
                 now = int(time.time())
                 future_events = [t for t in get_upcoming_wave_milestones(now) if t > now]
-                sleep_secs = max(30, min(900, min(future_events) - now)) if future_events else 300
+                sleep_secs = max(30, min(future_events) - now) if future_events else 3600
                 await asyncio.sleep(sleep_secs)
             except asyncio.CancelledError:
                 break
